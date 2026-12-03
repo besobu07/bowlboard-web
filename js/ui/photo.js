@@ -14,10 +14,10 @@ const BB = window.BB;
 const S = window.BBScore, Store = window.BBStore, Scan = window.BBScan;
 const { RENDER, EMBED, esc, icon, on, el, toast, screenRoot, frameEditor } = BB;
 
-const photo = { directRow: true, setup: null, img: null, thumb: null, crop: null, zoom: null, zoomImg: null, cropping: false, proc: null, draft: null, note: '', scanning: false, totals: [], scanned: false, checked: false, scan: null, view: '', rt: null };
+const photo = { rowConfirmed: false, directRow: true, setup: null, img: null, thumb: null, crop: null, zoom: null, zoomImg: null, cropping: false, proc: null, draft: null, note: '', scanning: false, totals: [], scanned: false, checked: false, scan: null, view: '', rt: null };
 function resetPhoto(setup) {
   photo.setup = setup || photo.setup;
-  Object.assign(photo, { directRow: true, img: null, thumb: null, crop: null, zoom: null, zoomImg: null, cropping: false, proc: null, draft: null, note: '', scanning: false, totals: [], scanned: false, checked: false, scan: null, view: '', rt: null });
+  Object.assign(photo, { rowConfirmed: false, directRow: true, img: null, thumb: null, crop: null, zoom: null, zoomImg: null, cropping: false, proc: null, draft: null, note: '', scanning: false, totals: [], scanned: false, checked: false, scan: null, view: '', rt: null });
 }
 function loadImage(src) {
   return new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = src; });
@@ -378,7 +378,8 @@ RENDER.photo = function () {
     h += '<div class="row wrap mt8 photo-tools">' +
       (step1 ? '<button class="btn secondary small-btn" id="cropSkip">My row fills the photo</button>'
         : '<button class="btn secondary small-btn" id="cropBtn" aria-pressed="' + photo.cropping + '">' + icon('crop') + (photo.cropping ? 'Done' : photo.crop ? 'Re-box' : 'Box my row') + '</button>') +
-      (!photo.scanning && !photo.zoom && photo.directRow ? '<button class="btn secondary small-btn" id="zoomFirst">Zoom into scoreboard first</button>' : '') +
+      (!photo.crop && !photo.rowConfirmed && !step1 ? '<button class="btn secondary small-btn" id="confirmWhole">My row fills the photo</button>' : '') +
+       (!photo.scanning && !photo.zoom && photo.directRow ? '<button class="btn secondary small-btn" id="zoomFirst">Zoom into scoreboard first</button>' : '') +
       (photo.cropping && photo.zoom ? '<button class="btn secondary small-btn" id="zoomOut">Zoom out</button><button class="btn secondary small-btn" id="cropAll">Use this whole view</button>' : '') +
       ((photo.crop || photo.zoom) && !photo.cropping ? '<button class="btn secondary small-btn" id="cropClear">Whole photo</button>' : '') +
       (photo.draft ? '' : '<button class="btn secondary small-btn" id="manualBtn">Type it in</button>') +
@@ -399,7 +400,7 @@ RENDER.photo = function () {
         '<div class="legend"><span class="lg good">read clearly</span><span class="lg low">check this</span><span class="lg bad">couldn’t be right</span></div></div>';
     } else h += '<div class="small muted">Tap a frame, then its marks on the keypad.</div>';
     h += '<div id="phEditor"></div><div class="scan-status" id="reviewStatus" aria-live="polite"></div>';
-    if (photo.scanned) h += '<label class="check"><input type="checkbox" id="phChecked"' + (photo.checked ? ' checked' : '') + '> I checked every frame against the screen</label>';
+    if (photo.scanned) h += '<label class="check"><input type="checkbox" id="phMismatch"> I verified the photo and accept the difference from the detected total</label><label class="check"><input type="checkbox" id="phChecked"' + (photo.checked ? ' checked' : '') + '> I checked every frame against the screen</label>';
     h += '<button class="btn" id="savePhotoBtn" disabled>Save</button>';
   }
   h += '</div>';
@@ -414,7 +415,7 @@ RENDER.photo = function () {
       photo.img = await downscale(raw, 3000, 0.9);   // a scoreboard across the room is a small part of the picture, so keep the detail
       photo.thumb = await downscale(raw, 1000, 0.72); // kept in IndexedDB, not in the main save file
     } catch (err) { toast('Could not read that image'); return; }
-    Object.assign(photo, { directRow: true, crop: null, zoom: null, zoomImg: null, cropping: true, proc: null, scan: null, draft: null, totals: [], checked: false, scanned: false, note: '' });   // straight into boxing your row
+    Object.assign(photo, { rowConfirmed: false, directRow: true, crop: null, zoom: null, zoomImg: null, cropping: true, proc: null, scan: null, draft: null, totals: [], checked: false, scanned: false, note: '' });   // straight into boxing your row
     RENDER.photo();
   };
   on('photoFile', 'change', gotFile);
@@ -425,7 +426,9 @@ RENDER.photo = function () {
     photo.cropping = !photo.cropping; RENDER.photo();
   });
   on('zoomFirst', 'click', () => { photo.directRow = false; photo.crop = null; photo.cropping = true; invalidateScan(); RENDER.photo(); });
-  on('cropSkip', 'click', () => { photo.cropping = false; photo.crop = null; invalidateScan(); RENDER.photo(); });
+  const confirmWhole = () => { photo.cropping = false; photo.crop = null; invalidateScan(); photo.rowConfirmed = true; RENDER.photo(); };
+  on('cropSkip', 'click', confirmWhole);
+  on('confirmWhole', 'click', confirmWhole);
   on('cropAll', 'click', () => { photo.crop = Object.assign({}, photo.zoom); photo.cropping = false; invalidateScan(); RENDER.photo(); });
   on('zoomOut', 'click', () => { photo.zoom = null; photo.zoomImg = null; photo.crop = null; RENDER.photo(); });
   on('cropClear', 'click', () => { photo.crop = null; photo.zoom = null; photo.zoomImg = null; photo.directRow = true; invalidateScan(); RENDER.photo(); });
@@ -441,7 +444,7 @@ RENDER.photo = function () {
 
 function invalidateScan() {
   if (photo.scanned || photo.scan) { photo.draft = null; photo.totals = []; }
-  photo.checked = false; photo.scanned = false; photo.scan = null; photo.proc = null; photo.note = '';
+  photo.rowConfirmed = false; photo.checked = false; photo.scanned = false; photo.scan = null; photo.proc = null; photo.note = '';
 }
 function bindCrop(wrap) {
   if (!wrap) return;
@@ -479,25 +482,37 @@ function bindCrop(wrap) {
 function bindReview(root, su) {
   const D = photo.draft;
   const sheetTotal = () => photo.totals[photo.totals.length - 1];
-  let last = null;
+  let last = null, reviewedSignature = JSON.stringify([D.balls, D.fouls]);
+  const mismatchBox = root.querySelector('#phMismatch');
+  const checkedBox = root.querySelector('#phChecked');
   const btn = root.querySelector('#savePhotoBtn'), st = root.querySelector('#reviewStatus');
   const status = r => {
+    const signature = JSON.stringify([D.balls, D.fouls]);
+    if (signature !== reviewedSignature) {
+      photo.checked = false;
+      if (checkedBox) checkedBox.checked = false;
+      if (mismatchBox) mismatchBox.checked = false;
+      reviewedSignature = signature;
+    }
     last = r;
     let ok = r.ok && r.complete, msg;
     if (!r.ok) msg = r.error;
     else if (!r.complete) msg = 'Keep going — fill every frame.';
     else {
       const t = sheetTotal();
-      msg = 'Total: ' + r.total + (t ? (r.total === t ? ' ✓ matches the total on the screen' : ' — the screen shows ' + t + ', double-check') : '');
+      msg = 'Total: ' + r.total + (t != null ? (r.total === t ? ' ✓ matches the total on the screen' : ' — the screen shows ' + t + ', double-check') : '');
     }
-    const gated = ok && photo.scanned && !photo.checked;
+    const mismatch = ok && sheetTotal() != null && r.total !== sheetTotal();
+    if (mismatchBox) { mismatchBox.parentElement.hidden = !mismatch; if (!mismatch) mismatchBox.checked = false; }
+    const gated = ok && photo.scanned && (!photo.checked || (mismatch && !(mismatchBox && mismatchBox.checked)));
     st.textContent = msg; st.className = 'scan-status' + (ok ? ' good' : '');
     btn.disabled = !ok || gated;
     btn.textContent = ok ? 'Save — ' + r.total : 'Save';
-    return { ok: ok && !gated, msg: gated ? 'Tick the box once you’ve checked every frame.' : msg };
+    return { ok: ok && !gated, msg: gated ? (mismatch ? 'Confirm every frame and acknowledge the detected score difference.' : 'Tick the box once you’ve checked every frame.') : msg };
   };
   const ed = frameEditor(root.querySelector('#phEditor'), D, { prefix: 'ph', status });
   on('phChecked', 'change', e => { photo.checked = e.target.checked; status(last || Scan.check(D)); });
+  on('phMismatch', 'change', () => status(last || Scan.check(D)));
   btn.addEventListener('click', () => {
     const res = status(Scan.check(D));
     if (!res.ok) { toast(res.msg); return; }
@@ -583,6 +598,10 @@ function sendScan() {
 
 async function autoScan() {
   if (!photo.img) { toast('Add a photo first'); return; }
+  if (!photo.crop && !photo.rowConfirmed) {
+    photo.note = 'Select only your own row, or confirm that your row fills the photo.';
+    photo.cropping = true; RENDER.photo(); return;
+  }
   const t0 = Date.now();
   const cropNow = () => (photo.crop ? Object.assign({}, photo.crop) : null);
   const size = async () => { try { const im = await loadImage(photo.img); return { w: im.width, h: im.height, crop: cropNow() }; } catch (e) { return { crop: cropNow() }; } };
@@ -597,7 +616,7 @@ async function autoScan() {
     return;
   }
   photo.scanning = true; photo.cropping = false; photo.note = 'Reading the screen…'; photo.scan = null; RENDER.photo();
-  let worker;
+  let worker, fallbackError = '';
   try {
     const pm = await prepareMask(photo.img, photo.crop);
     photo.proc = maskToPNG(pm.mask, pm.W, pm.H);
@@ -614,6 +633,7 @@ async function autoScan() {
       if (gl.length) take(gl.map(l => ({ text: l.text, confs: l.confs })), gl.map(l => l.text).join('\n'), 'glyph reader');
     }
     if (!(r && (r.confirmed || r.mostly)) && haveOCR) {
+      try {
       worker = await Tesseract.createWorker('eng');
       for (let i = 0; i < PASSES.length; i++) {
         const p = PASSES[i];
@@ -623,6 +643,7 @@ async function autoScan() {
         take(Scan.linesFromOCR(res.data), String((res.data && res.data.text) || ''), passLabel(p));
         if (r.confirmed || r.mostly) break;   // marks and totals agree: no need to read it again
       }
+      } catch (e) { fallbackError = String((e && e.message) || e); }
     }
     if (!r) { all = Scan.combinePasses([[]]); r = Scan.read(all.lines); }
     const lines = all.lines;
@@ -631,7 +652,7 @@ async function autoScan() {
       passes: all.first.map((first, i) => ({ label: labels[i], first })), detail: r.detail, totals: r.totals, fitted: r.fitted, confirmed: r.confirmed, mostly: r.mostly, agree: r.agree };
     // A whole-screen photo shows several bowlers' rows, and what comes back is a mix of them that looks like a game but
     // isn't yours. Unless the marks and totals agree (or the totals fit exactly), don't fill in a draft from it: ask for a box.
-    const mixed = !photo.crop && !r.confirmed && !r.mostly && !r.fitted;
+    const mixed = !photo.crop && !photo.rowConfirmed;
     if (mixed) {
       photo.scan.note = 'Nothing was filled in: a whole-screen photo with no box, and the marks and totals did not agree.';
       photo.draft = null; photo.totals = []; photo.scanned = false; photo.checked = false; photo.cropping = true; photo.zoom = null; photo.zoomImg = null;
@@ -640,6 +661,7 @@ async function autoScan() {
       RENDER.photo();
       return;
     }
+    if (fallbackError) photo.scan.error = 'Secondary OCR failed: ' + fallbackError;
     photo.draft = r.draft;
     photo.totals = r.totals.length === 10 ? r.totals : [];
     if (photo.rt && photo.rt.cum.every(v => v === '')) photo.rt = null;   // nothing typed yet: let the totals it read fill the boxes
@@ -654,6 +676,8 @@ async function autoScan() {
       : r.fitted ? 'Read the running totals and fitted the frames to them' + (r.detail.unique ? ' (only one game fits them)' : '') + '. Check the amber frames against the screen.' + wide
       : r.totals.length === 10 ? 'Read ' + r.marks + ' marks. The running totals it read don\u2019t fit any game, so they were probably misread. Check every frame, or type the totals in.' + wide + online
       : 'Read ' + r.marks + ' marks. The running totals weren\u2019t readable, so check every frame.' + wide + online;
+    if (r.detail.fitRejected) photo.note = 'Running totals do not establish a reliable roll sequence. Check the recognized marks or use Type the totals.';
+    if (fallbackError) photo.note += ' Secondary reader unavailable; retained the available reading.';
   } catch (e) {
     photo.note = 'Couldn’t read it — type the frames or the totals in instead.';
     photo.draft = photo.draft || Scan.emptyDraft();

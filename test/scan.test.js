@@ -103,7 +103,7 @@ const ocr = words => ({ lines: [{ words: words.map(w => ({ text: w.map(s => s[0]
   const marks = 'X 9 / 7 2 X X 5 3 X 7 2 X 8 1';
   let r = T.read([{ text: marks, confs: null }, { text: '20 37 46 71 89 97 6 125 144 153', confs: null }]);
   eq([r.mostly, r.confirmed, r.fitted, r.agree, T.check(r.draft).total], [true, false, false, 9, 153], 'one total misread: the marks are kept (9 of 10 match)');
-  eq(r.draft.flags.filter(f => f === 'low').length, 1, 'mostly: only the frame whose total did not match is amber');
+  eq(r.draft.flags.filter(f => f === 'low').length, 10, 'mostly: unknown mark confidence stays amber even when totals match');
   r = T.read([{ text: marks, confs: null }, { text: '20 37 46 71 89 97 125 144 153 153', confs: null }]);
   eq([r.mostly, r.fitted, r.agree, T.check(r.draft).total], [true, false, 9, 153], 'one total dropped and the last repeated: still kept');
   r = T.read([{ text: marks + ' 258', confs: null }, { text: '20 37 46 71 89 97 116 125 144 153', confs: null }]);
@@ -112,5 +112,21 @@ const ocr = words => ({ lines: [{ words: words.map(w => ({ text: w.map(s => s[0]
   eq(r.mostly, false, 'fewer than 8 totals matching: marks are not trusted on that alone');
 }
 
+// Phase 1: mathematical agreement is not proof of actual marks.
+{
+  const totals = '9 18 27 36 45 54 63 72 81 90';
+  let r = T.readText(Array(10).fill('1 8').join(' ') + '\n' + totals);
+  eq(r.confirmed, true, 'matching totals remain an independent agreement signal');
+  eq(r.draft.flags.every(f => f === 'low'), true, 'unknown recognition stays amber');
+  r = T.readText('10 20 30 40 50 60 70 80 90 100');
+  eq([r.fitted, r.detail.fitRejected, T.check(r.draft).complete], [false, true, false], 'ambiguous totals alone cannot invent rolls');
+  r = T.readText('X X X X X X X X X X X\n30 60 90 120 150 180 210 240 270 300');
+  eq([r.fitted, r.detail.unique, T.check(r.draft).total], [true,true,300], 'unique low-cost perfect-game recovery retained');
+  eq(r.draft.flags[9], 'low', 'inferred strike requires review');
+  r = T.readText('30 60 90 120 150 180 210 240 270 300');
+  eq([r.fitted,r.detail.fitRejected], [false,true], 'totals alone cannot invent marks even when unique');
+  r = T.readText(Array(10).fill('1 8').join(' ') + '\n30 60 90 120 150 180 210 240 270 300');
+  eq([r.fitted,r.detail.fitRejected,r.detail.cost > T.FIT_MAX], [false,true,true], 'high-cost unique reconstruction rejected');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

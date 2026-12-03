@@ -240,7 +240,7 @@
     r.path.forEach((balls, i) => {
       out.balls[i] = balls.slice();
       out.fouls[i] = balls.map((v, j) => !!(v === 0 && D.balls[i] && D.balls[i][j] === 0 && D.fouls[i] && D.fouls[i][j]));
-      out.flags[i] = frameCost(i, balls) === 0 ? 'good' : 'low';
+      out.flags[i] = frameCost(i, balls) === 0 ? (D.flags[i] || 'low') : 'low';
     });
     return { cost: r.cost, unique, draft: out };
   }
@@ -258,7 +258,8 @@
       const c = check(draft);
       const cum = c.ok && c.complete ? S.computeScore(c.game).cumulative : null;
       if (cum && p.totals.length === 10 && cum.every((v, i) => v === p.totals[i])) {
-        draft.flags = draft.flags.map(() => 'good');
+        // Score agreement must not erase uncertain recognition.
+        draft.flags = draft.flags.slice();
         confirmed = true; agree = 10;
       } else if (cum) {
         // A wrong mark shifts every running total after it, so marks that explain most of the totals are right and the
@@ -266,16 +267,16 @@
         // match are shown amber.
         const m = matchTotals(cum, p.totals);
         agree = m.count;
-        if (m.count >= MOSTLY) { draft.flags = draft.flags.map((f, i) => (m.at[i] ? 'good' : 'low')); mostly = true; }
+        if (m.count >= MOSTLY) { draft.flags = draft.flags.map((f, i) => (m.at[i] ? f : worse(f, 'low'))); mostly = true; }
       }
     }
     if (!confirmed && !mostly && p.totals.length === 10) {
       fit = fitToTotals(draft, p.totals);
-      if (fit) { draft = fit.draft; fitted = true; }
+      if (fit && fit.unique && fit.cost <= FIT_MAX && draft.balls.some(b => b.some(v => v !== '' && v != null))) { draft = fit.draft; fitted = true; }
     }
     const changed = fitted ? draft.balls.map((b, i) => (JSON.stringify(b) === JSON.stringify(ballsRead[i]) ? -1 : i)).filter(i => i >= 0) : [];
     return { draft, totals: p.totals, fitted, confirmed, mostly, agree, marks: p.syms.length,
-      detail: { kinds: p.kinds, chosen: p.chosen, marksRead, changed, cost: fit ? fit.cost : null, unique: fit ? fit.unique : null } };
+      detail: { kinds: p.kinds, chosen: p.chosen, marksRead, changed, cost: fit ? fit.cost : null, unique: fit ? fit.unique : null, fitRejected: !!fit && !fitted } };
   }
   const parseText = text => parseLines(String(text || '').split(/\r?\n/));
 
@@ -486,7 +487,7 @@
     return L.join('\n');
   }
 
-  const Scan = { report, CONF_LOW, CONF_DROP, emptyDraft, fromFrames, linesFromOCR, combinePasses, tokens, classify, repairTotals, parseLines, parseText, fitToTotals, read, readText: text => read(String(text || '').split(/\r?\n/)), rackInfo, frameDone, draftFromSyms, check, keysFor, enter, nextBox, strike, clearFrame, erase, marks };
+  const Scan = { FIT_MAX, report, CONF_LOW, CONF_DROP, emptyDraft, fromFrames, linesFromOCR, combinePasses, tokens, classify, repairTotals, parseLines, parseText, fitToTotals, read, readText: text => read(String(text || '').split(/\r?\n/)), rackInfo, frameDone, draftFromSyms, check, keysFor, enter, nextBox, strike, clearFrame, erase, marks };
   if (typeof module !== 'undefined' && module.exports) module.exports = Scan;
   else global.BBScan = Scan;
 })(typeof window !== 'undefined' ? window : globalThis);
