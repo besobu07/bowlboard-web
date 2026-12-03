@@ -90,6 +90,51 @@ const check = (c, name, extra) => { if (c) pass++; else { fail++; console.log('F
   await page.evaluate(() => { window.BBPhoto.scan = { photo: { w: 100, h: 50 }, lines: [], raw: 'X', passes: [] }; window.BBPhoto.img = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='; window.BBPhoto.cropping = false; BB.RENDER.photo(); });
   check(await page.$('#sendScanBtn') !== null && await page.$('#copyScanBtn') !== null, 'after a scan: Report a scan problem and Copy scan details are offered');
 
+  // 4c. Review safety with injected recognition results, exercising real browser UI.
+  await page.evaluate(() => {
+    BBPhoto.setDraft(Array.from({length:10}, () => [8,1]));
+    BBPhoto.totals = Array(10).fill(0);
+    BBPhoto.cropping = false; BB.RENDER.photo();
+  });
+  check(await page.isDisabled('#savePhotoBtn'), 'unverified scanned game cannot save');
+  check((await text('#reviewStatus')).includes('screen shows 0'), 'zero is a detected total');
+  await page.check('#phChecked');
+  check(await page.isDisabled('#savePhotoBtn'), 'mismatch requires separate acknowledgment');
+  await page.check('#phMismatch');
+  check(!(await page.isDisabled('#savePhotoBtn')), 'acknowledged mismatch allows save');
+  await page.click('#phEditor [data-frame="0"]');
+  await page.click('#phEditor [data-key="7"]');
+  check(!(await page.isChecked('#phChecked')) && !(await page.isChecked('#phMismatch')) && await page.isDisabled('#savePhotoBtn'), 'editing clears both acknowledgments');
+  await page.evaluate(() => {
+    BBPhoto.draft = null; BBPhoto.scanned = false; BBPhoto.crop = null;
+    BBPhoto.rowConfirmed = false; BBPhoto.cropping = false; BB.RENDER.photo();
+  });
+  await page.click('#scanBtn');
+  check((await text('#scanNote')).includes('Select only your own row'), 'uncropped image requires explicit row confirmation');
+  await page.click('#confirmWhole');
+  check(await page.evaluate(() => BBPhoto.rowConfirmed), 'single row explicitly confirmed');
+  // Mock engine outputs but execute the real image preparation and scan orchestration.
+  await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 80;
+    const x = c.getContext('2d'); x.fillStyle = 'white'; x.fillRect(0,0,320,80);
+    BBPhoto.img = c.toDataURL(); BBPhoto.crop = null; BBPhoto.rowConfirmed = true;
+    window.__originalGlyphFind = BBGlyphs.find;
+    BBGlyphs.find = () => ({lines:[{text:'7 2 X 9 /',confs:[95,null,95,null,95,null,95,null,95]}]});
+    window.Tesseract = {createWorker: async () => {throw Error('mock worker unavailable');}};
+    BB.RENDER.photo();
+  });
+  await page.click('#scanBtn');
+  await page.waitForFunction(() => !BBPhoto.scanning);
+  check(await page.evaluate(() => BBPhoto.draft.balls[0].join(',') === '7,2' && /Secondary OCR failed/.test(BBPhoto.scan.error)), 'secondary OCR failure preserves partial glyph reading');
+  await page.evaluate(() => {
+    BBGlyphs.find = () => ({lines:[{text:'X X X X X X X X X X X X'},{text:'30 60 90 120 150 180 210 240 270 300'},{text:Array(10).fill('8 1').join(' ')},{text:'9 18 27 36 45 54 63 72 81 90'}]});
+    BBPhoto.crop = {x:0,y:0,w:1,h:1}; BB.RENDER.photo();
+  });
+  await page.click('#scanBtn');
+  await page.waitForFunction(() => !BBPhoto.scanning);
+  check(await page.evaluate(() => !BBPhoto.draft && !BBPhoto.crop && !BBPhoto.rowConfirmed && BBPhoto.cropping), 'multiple player rows block draft even with crop');
+  await page.evaluate(() => { delete window.Tesseract; BBGlyphs.find = window.__originalGlyphFind; delete window.__originalGlyphFind; });
+
   // 5. the glyph reader runs in the page on a drawn screen
   const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/glyph-masks.json')));
   const first = fx['dejavu-bold'];
