@@ -120,17 +120,25 @@
   // Pick the row of marks that reads best (a photo may catch other bowlers' rows or the
   // frame numbers), with the running totals printed under it.
   function parseLines(lines) {
-    const cls = (lines || []).map(classify);
+    lines = lines || [];
+    const cls = lines.map(classify);
+    const passOf = i => typeof lines[i] === 'object' && lines[i] ? (lines[i].pass || 0) : 0;
     const totalsNear = k => {
-      for (let d = 1; d <= 2; d++) { const t = cls[k + d]; if (t && t.kind === 'totals') return t.nums; }
-      for (let d = 1; d <= 2; d++) { const t = cls[k - d]; if (t && t.kind === 'totals') return t.nums; }
+      for (let d = 1; d <= 2; d++) { const t = cls[k + d]; if (t && passOf(k + d) === passOf(k) && t.kind === 'totals') return t.nums; }
+      for (let d = 1; d <= 2; d++) { const t = cls[k - d]; if (t && passOf(k - d) === passOf(k) && t.kind === 'totals') return t.nums; }
       return null;
     };
     let best = null;
+    const candidates = new Map();
     cls.forEach((c, k) => {
       if (c.kind !== 'marks') return;
       const D = draftFromSyms(c.syms);
       const T = totalsNear(k);
+      const checkRow = check(D);
+      // A second nearly complete marks row may be another player, even when it has errors.
+      if ((checkRow.ok && checkRow.complete) || D.balls.filter(b => b.some(v => v != null && v !== '')).length >= 8) {
+        const pass = passOf(k); candidates.set(pass, (candidates.get(pass) || 0) + 1);
+      }
       const fit = T && T.length === 10 ? fitToTotals(D, T) : null;
       const filled = D.balls.reduce((a, b) => a + b.filter(v => v !== '').length, 0);
       const bad = D.flags.filter(f => f === 'bad').length;
@@ -141,11 +149,12 @@
       if (!best || score > best.score) best = { score, syms: c.syms, totals: T || [], k };
     });
     const kinds = cls.map(c => c.kind);
+    const competingRows = Array.from(candidates.values()).some(n => n > 1);
     if (!best) {
       const t = cls.find(c => c.kind === 'totals');
-      return { syms: [], totals: t ? t.nums : [], kinds, chosen: -1 };
+      return { syms: [], totals: t ? t.nums : [], kinds, chosen: -1, competingRows };
     }
-    return { syms: best.syms, totals: best.totals, kinds, chosen: best.k };
+    return { syms: best.syms, totals: best.totals, kinds, chosen: best.k, competingRows };
   }
 
   // Running totals are usually read more reliably than X and / marks. When all ten are
@@ -275,7 +284,7 @@
       if (fit && fit.unique && fit.cost <= FIT_MAX && draft.balls.some(b => b.some(v => v !== '' && v != null))) { draft = fit.draft; fitted = true; }
     }
     const changed = fitted ? draft.balls.map((b, i) => (JSON.stringify(b) === JSON.stringify(ballsRead[i]) ? -1 : i)).filter(i => i >= 0) : [];
-    return { draft, totals: p.totals, fitted, confirmed, mostly, agree, marks: p.syms.length,
+    return { draft, totals: p.totals, fitted, confirmed, mostly, agree, competingRows: p.competingRows, marks: p.syms.length,
       detail: { kinds: p.kinds, chosen: p.chosen, marksRead, changed, cost: fit ? fit.cost : null, unique: fit ? fit.unique : null, fitRejected: !!fit && !fitted } };
   }
   const parseText = text => parseLines(String(text || '').split(/\r?\n/));
@@ -445,7 +454,7 @@
   // blank lines between the passes so a row is never stitched across two of them. `first` is where each pass starts.
   function combinePasses(passes) {
     const lines = [], first = [];
-    passes.forEach((ls, i) => { if (i) lines.push({ text: '', confs: null }, { text: '', confs: null }); first.push(lines.length); lines.push(...ls); });
+    passes.forEach((ls, i) => { if (i) lines.push({ text: '', confs: null }, { text: '', confs: null }); first.push(lines.length); lines.push(...ls.map(l => typeof l === 'string' ? { text: l, confs: null, pass: i } : Object.assign({}, l, { pass: i }))); });
     return { lines, first };
   }
 

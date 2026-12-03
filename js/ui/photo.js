@@ -415,7 +415,7 @@ RENDER.photo = function () {
       photo.img = await downscale(raw, 3000, 0.9);   // a scoreboard across the room is a small part of the picture, so keep the detail
       photo.thumb = await downscale(raw, 1000, 0.72); // kept in IndexedDB, not in the main save file
     } catch (err) { toast('Could not read that image'); return; }
-    Object.assign(photo, { rowConfirmed: false, directRow: true, crop: null, zoom: null, zoomImg: null, cropping: true, proc: null, scan: null, draft: null, totals: [], checked: false, scanned: false, note: '' });   // straight into boxing your row
+    Object.assign(photo, { rowConfirmed: false, directRow: true, crop: null, zoom: null, zoomImg: null, cropping: true, proc: null, scan: null, draft: null, totals: [], checked: false, scanned: false, note: '', rt: null });   // straight into boxing your row
     RENDER.photo();
   };
   on('photoFile', 'change', gotFile);
@@ -430,7 +430,7 @@ RENDER.photo = function () {
   on('cropSkip', 'click', confirmWhole);
   on('confirmWhole', 'click', confirmWhole);
   on('cropAll', 'click', () => { photo.crop = Object.assign({}, photo.zoom); photo.cropping = false; invalidateScan(); RENDER.photo(); });
-  on('zoomOut', 'click', () => { photo.zoom = null; photo.zoomImg = null; photo.crop = null; RENDER.photo(); });
+  on('zoomOut', 'click', () => { photo.zoom = null; photo.zoomImg = null; photo.crop = null; invalidateScan(); RENDER.photo(); });
   on('cropClear', 'click', () => { photo.crop = null; photo.zoom = null; photo.zoomImg = null; photo.directRow = true; invalidateScan(); RENDER.photo(); });
   on('manualBtn', 'click', () => { photo.draft = photo.draft || Scan.emptyDraft(); photo.note = ''; RENDER.photo(); });
   on('totalsBtn', 'click', () => { photo.view = 'totals'; RENDER.photo(); });
@@ -440,11 +440,12 @@ RENDER.photo = function () {
   if (photo.scanning) root.querySelectorAll('.photo-tools button').forEach(b => { b.disabled = true; });
   if (photo.cropping && !photo.scanning) bindCrop(el('cropWrap'));
   if (photo.draft) bindReview(root, su);
+  if (photo.scanning) root.querySelectorAll('#phEditor button, #phChecked, #phMismatch, #savePhotoBtn').forEach(b => { b.disabled = true; });
 };
 
 function invalidateScan() {
   if (photo.scanned || photo.scan) { photo.draft = null; photo.totals = []; }
-  photo.rowConfirmed = false; photo.checked = false; photo.scanned = false; photo.scan = null; photo.proc = null; photo.note = '';
+  photo.rowConfirmed = false; photo.checked = false; photo.scanned = false; photo.scan = null; photo.proc = null; photo.note = ''; photo.rt = null;
 }
 function bindCrop(wrap) {
   if (!wrap) return;
@@ -504,8 +505,8 @@ function bindReview(root, su) {
     }
     const mismatch = ok && sheetTotal() != null && r.total !== sheetTotal();
     if (mismatchBox) { mismatchBox.parentElement.hidden = !mismatch; if (!mismatch) mismatchBox.checked = false; }
-    const gated = ok && photo.scanned && (!photo.checked || (mismatch && !(mismatchBox && mismatchBox.checked)));
-    st.textContent = msg; st.className = 'scan-status' + (ok ? ' good' : '');
+    const gated = photo.scanning || (ok && photo.scanned && (!photo.checked || (mismatch && !(mismatchBox && mismatchBox.checked))));
+    st.textContent = msg; st.className = 'scan-status' + (ok && !mismatch ? ' good' : '');
     btn.disabled = !ok || gated;
     btn.textContent = ok ? 'Save — ' + r.total : 'Save';
     return { ok: ok && !gated, msg: gated ? (mismatch ? 'Confirm every frame and acknowledge the detected score difference.' : 'Tick the box once you’ve checked every frame.') : msg };
@@ -632,7 +633,7 @@ async function autoScan() {
       try { gl = BBGlyphs.find(pm.mask, pm.W, pm.H).lines; } catch (e) { gl = []; }
       if (gl.length) take(gl.map(l => ({ text: l.text, confs: l.confs })), gl.map(l => l.text).join('\n'), 'glyph reader');
     }
-    if (!(r && (r.confirmed || r.mostly)) && haveOCR) {
+    if (!(r && !r.competingRows && (r.confirmed || r.mostly)) && haveOCR) {
       try {
       worker = await Tesseract.createWorker('eng');
       for (let i = 0; i < PASSES.length; i++) {
@@ -641,7 +642,7 @@ async function autoScan() {
         await worker.setParameters({ tessedit_char_whitelist: 'Xx/-0123456789F ', tessedit_pageseg_mode: p.psm, preserve_interword_spaces: '1' });
         const res = await worker.recognize(await scaled(photo.proc, p.f));
         take(Scan.linesFromOCR(res.data), String((res.data && res.data.text) || ''), passLabel(p));
-        if (r.confirmed || r.mostly) break;   // marks and totals agree: no need to read it again
+        if (!r.competingRows && (r.confirmed || r.mostly)) break;   // marks and totals agree: no need to read it again
       }
       } catch (e) { fallbackError = String((e && e.message) || e); }
     }
@@ -652,11 +653,11 @@ async function autoScan() {
       passes: all.first.map((first, i) => ({ label: labels[i], first })), detail: r.detail, totals: r.totals, fitted: r.fitted, confirmed: r.confirmed, mostly: r.mostly, agree: r.agree };
     // A whole-screen photo shows several bowlers' rows, and what comes back is a mix of them that looks like a game but
     // isn't yours. Unless the marks and totals agree (or the totals fit exactly), don't fill in a draft from it: ask for a box.
-    const mixed = !photo.crop && !photo.rowConfirmed;
+    const mixed = r.competingRows || (!photo.crop && !photo.rowConfirmed);
     if (mixed) {
-      photo.scan.note = 'Nothing was filled in: a whole-screen photo with no box, and the marks and totals did not agree.';
-      photo.draft = null; photo.totals = []; photo.scanned = false; photo.checked = false; photo.cropping = true; photo.zoom = null; photo.zoomImg = null;
-      photo.note = 'Couldn’t pick your row out of the whole screen. Drag a box around the scoreboard to zoom in, then one around your row. Or tap Type it in.';
+      photo.scan.note = 'Nothing was filled in: competing player rows or an unconfirmed crop.';
+      photo.draft = null; photo.totals = []; photo.scanned = false; photo.checked = false; photo.rowConfirmed = false; photo.crop = null; photo.cropping = true; photo.zoom = null; photo.zoomImg = null; photo.rt = null;
+      photo.note = 'More than one player row may be visible. Box only your own row and scan again, or type it in.';
       photo.scanning = false;
       RENDER.photo();
       return;

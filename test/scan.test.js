@@ -128,5 +128,15 @@ const ocr = words => ({ lines: [{ words: words.map(w => ({ text: w.map(s => s[0]
   r = T.readText(Array(10).fill('1 8').join(' ') + '\n30 60 90 120 150 180 210 240 270 300');
   eq([r.fitted,r.detail.fitRejected,r.detail.cost > T.FIT_MAX], [false,true,true], 'high-cost unique reconstruction rejected');
 }
+{
+ const row = 'X X X X X X X X X X X X';
+ const totals = '30 60 90 120 150 180 210 240 270 300';
+ const other = Array(10).fill('8 1').join(' ');
+ const otherTotals = '9 18 27 36 45 54 63 72 81 90';
+ eq(T.readText(row+'\n'+totals+'\n'+other+'\n'+otherTotals).competingRows,true,'two complete rows require recrop');
+ eq(T.readText(row+'\n'+totals+'\n'+Array(8).fill('8 1').join(' ')).competingRows,true,'nearly complete competing row requires recrop');
+ eq(T.read(T.combinePasses([[row,totals],[row,totals]]).lines).competingRows,false,'independent passes are not competing players');
+ eq(T.read(T.combinePasses([[row],[totals]]).lines).totals,[],'totals cannot be borrowed across OCR passes');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
