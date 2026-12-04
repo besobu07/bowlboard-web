@@ -240,7 +240,7 @@
         if (prev !== null && q.x0 - prev > 0.6 * mw) { text += ' '; confs.push(null); }
         text += q.ch; confs.push(Math.round(q.p * 100)); prev = q.x1;
       });
-      out.push({ text, confs, y: Math.round(L.yc), h: Math.round(L.h), glyphs: g.length });
+      out.push({ text, confs, y: Math.round(L.yc), h: Math.round(L.h), glyphs: g.length, positions: g.map(q => ({ch:q.ch, conf:Math.round(q.p*100), x0:q.x0, x1:q.x1, y0:q.y0, y1:q.y1})) });
     });
     return { lines: out, medw, glyphs: glyphs.length, all: opts.debug ? glyphs : undefined };
   }

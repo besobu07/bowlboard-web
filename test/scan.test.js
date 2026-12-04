@@ -138,5 +138,31 @@ const ocr = words => ({ lines: [{ words: words.map(w => ({ text: w.map(s => s[0]
  eq(T.read(T.combinePasses([[row,totals],[row,totals]]).lines).competingRows,false,'independent passes are not competing players');
  eq(T.read(T.combinePasses([[row],[totals]]).lines).totals,[],'totals cannot be borrowed across OCR passes');
 }
+// Phase 3: explicit cell geometry; one missing mark must not shift later frames.
+{
+ const borders=Array.from({length:11},(_,i)=>50+i*100);
+ const bands=[{y0:5,y1:90,borders},{y0:100,y1:190,borders:borders.map(x=>x+1)}];
+ const grid=T.frameGrid(bands,1100);
+ eq(!!grid,true,'aligned ten-frame geometry accepted');
+ eq(T.frameGrid(bands.concat(bands),1100),null,'multiple player bands rejected');
+ eq(T.frameGrid([bands[0],{...bands[1],borders:borders.slice(1)}],1100),null,'missing border falls back');
+ const row=['X','9/','7','X','X','53','X','72','X','81'];
+ const positions=row.flatMap((str,i)=>str.split('').map((ch,j)=>({ch,conf:95,x0:65+i*100+j*20,x1:80+i*100+j*20})));
+ const spatial=T.readFrameGrid([{y:45,positions}],grid);
+ eq(spatial.completeFrames,9,'one missing mark leaves exactly one frame incomplete');
+ eq(spatial.draft.balls[2],[],'single non-strike mark does not invent ball order');
+ eq(spatial.draft.balls[3],[10],'next strike remains in frame four');
+ eq(spatial.draft.balls[9],[8,1],'tenth frame remains anchored');
+ const c=T.check(spatial.draft);
+ eq(!!(c.ok&&c.complete),false,'incomplete spatial draft cannot save');
+ const seq=T.readText(row.join(' '));
+ const selected=T.preferFrameGrid(seq,spatial);
+ eq(selected.detail.frameAware,'positioned','incomplete sequence uses cell-aware reading');
+ eq(selected.draft.balls[9],[8,1],'cell-aware candidate preserves final frame');
+ eq(T.preferFrameGrid({...seq,competingRows:true},spatial).competingRows,true,'grid cannot override multiple-player guard');
+ const complete=T.readText('X X X X X X X X X X X X');
+ const cross=T.preferFrameGrid(complete,spatial);
+ eq(cross.draft.flags[9],'low','disagreement cannot become green');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

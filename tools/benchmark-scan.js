@@ -119,7 +119,7 @@ async function run(){
    await page.waitForFunction(()=>!BBPhoto.scanning && !!BBPhoto.scan,{},{timeout:30000});
    const result=await page.evaluate(()=>{
     const p=BBPhoto,d=p.draft,c=d?BBScan.check(d):null;
-    return {balls:d?d.balls:null,fouls:d?d.fouls:null,flags:d?d.flags:[],complete:!!(c&&c.ok&&c.complete),total:c&&c.ok&&c.complete?c.total:null,proc:!!p.proc,scanError:p.scan&&p.scan.error||null,saveDisabled:!document.querySelector('#savePhotoBtn')||document.querySelector('#savePhotoBtn').disabled};
+    return {balls:d?d.balls:null,fouls:d?d.fouls:null,flags:d?d.flags:[],complete:!!(c&&c.ok&&c.complete),total:c&&c.ok&&c.complete?c.total:null,proc:!!p.proc,frameAware:p.scan&&p.scan.detail&&p.scan.detail.frameAware||null,scanError:p.scan&&p.scan.error||null,saveDisabled:!document.querySelector('#savePhotoBtn')||document.querySelector('#savePhotoBtn').disabled};
    });
    const ms=Date.now()-started;
    assert.ok(result.proc,'Preprocessing must produce a mask: '+f.id);
@@ -128,7 +128,7 @@ async function run(){
    if(f.id==='blank')assert.ok(!result.complete,'Blank image must not produce a complete game');
    const t=f.marks?truth(f.marks):null;
    const correct=Array.from({length:10},(_,i)=>!!(t&&result.balls&&JSON.stringify(result.balls[i])===JSON.stringify(t.frames[i].balls)&&JSON.stringify(result.fouls[i])===JSON.stringify(t.frames[i].fouls)));
-   const row={id:f.id,condition:f.condition,unreadable:!!f.unreadable,complete:result.complete,expectedScore:t?t.total:null,actualScore:result.total,scoreCorrect:!!(t&&result.complete&&result.total===t.total),correctFrames:correct.filter(Boolean).length,gameCorrect:result.complete&&correct.every(Boolean),green:result.flags.filter(x=>x==='good').length,greenCorrect:result.flags.filter((x,i)=>x==='good'&&correct[i]).length,ms};
+   const row={id:f.id,condition:f.condition,frameAware:result.frameAware,unreadable:!!f.unreadable,complete:result.complete,expectedScore:t?t.total:null,actualScore:result.total,scoreCorrect:!!(t&&result.complete&&result.total===t.total),correctFrames:correct.filter(Boolean).length,gameCorrect:result.complete&&correct.every(Boolean),green:result.flags.filter(x=>x==='good').length,greenCorrect:result.flags.filter((x,i)=>x==='good'&&correct[i]).length,ms};
    rows.push(row);console.log('CASE '+JSON.stringify(row));
   }
   assert.deepEqual(errors,[],'Browser page errors');

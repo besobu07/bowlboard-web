@@ -367,6 +367,71 @@
     return d;
   }
 
+
+  // Accept only a single pair of aligned, plausible ten-frame bands.
+  function frameGrid(bands, W) {
+    const plausible = (bands || []).filter(b => b.borders && b.borders.length >= 8);
+    if (plausible.length !== 2 || plausible.some(b => b.borders.length !== 11)) return null;
+    const [top, bottom] = plausible;
+    if (top.y1 > bottom.y0 || top.y1-top.y0 < 20 || bottom.y1-bottom.y0 < 20) return null;
+    const x=top.borders.map((v,i)=>(v+bottom.borders[i])/2), step=(x[9]-x[0])/9;
+    if(!Number.isFinite(step)||step<=0||x[10]-x[0]<W*.7)return null;
+    if(top.borders.some((v,i)=>Math.abs(v-bottom.borders[i])>step*.12))return null;
+    if(x.slice(1).some((v,i)=>v-x[i]<step*.65||v-x[i]>step*(i===9?1.9:1.35)))return null;
+    return {x,marks:{y0:top.y0,y1:top.y1},totals:{y0:bottom.y0,y1:bottom.y1}};
+  }
+  // Assign marks by frame, not by sequence. A missing mark cannot shift later balls.
+  function readFrameGrid(lines,grid){
+    if(!grid||!Array.isArray(grid.x)||grid.x.length!==11)return null;
+    const rows=band=>(lines||[]).filter(l=>Array.isArray(l.positions)&&l.positions.length&&l.y>=band.y0&&l.y<band.y1);
+    const mr=rows(grid.marks),tr=rows(grid.totals);
+    if(mr.length!==1||tr.length>1)return null;
+    const cells=row=>{
+      const a=Array.from({length:10},()=>[]);
+      for(const g of row.positions){
+        const mid=(g.x0+g.x1)/2,i=grid.x.findIndex((v,j)=>j<10&&mid>=v&&mid<grid.x[j+1]);
+        if(i<0)continue;
+        a[i].push(g.x0<grid.x[i]-2||g.x1>grid.x[i+1]+2?{...g,ch:'?',conf:0}:g);
+      }
+      return a.map(a=>a.sort((a,b)=>a.x0-b.x0));
+    };
+    const d=emptyDraft();let completeFrames=0;
+    cells(mr[0]).forEach((gs,i)=>{
+      if(!gs.length){d.flags[i]='low';return;}
+      if(gs.length>(i===9?3:2)||gs.some(g=>!(/^[0-9XxF/-]$/).test(g.ch))){d.flags[i]='bad';return;}
+      const b=[],f=[];let flag='good';
+      for(const g of gs){
+        const info=rackInfo(b,i,b.length),ts=tokens({text:g.ch,confs:[g.conf]});
+        if(!info.playable||ts.length!==1){flag='bad';break;}
+        const sym=ts[0],v=valueFor(sym,info);
+        if(v.illegal||v.blank||sym.conf==null||sym.conf<CONF_DROP){flag='low';break;}
+        b.push(v.v);f.push(!!v.foul);if(v.unsure||sym.conf<CONF_LOW)flag='low';
+      }
+      if(b.length!==gs.length||!frameDone(b,i)){d.flags[i]=flag==='bad'?'bad':'low';return;}
+      d.balls[i]=b;d.fouls[i]=f;d.flags[i]=flag;completeFrames++;
+    });
+    if(completeFrames<6)return null;
+    const values=tr.length===1?cells(tr[0]).map(gs=>{
+      const txt=gs.map(g=>g.ch).join('');
+      return /^[0-9]{1,3}$/.test(txt)&&gs.every(g=>g.conf!=null&&g.conf>=CONF_DROP)&&Number(txt)<=300?Number(txt):null;
+    }):[];
+    const totals=values.length===10&&values.every((v,i)=>v!=null&&v-(i?values[i-1]:0)>=0&&v-(i?values[i-1]:0)<=30)?values:[];
+    const c=check(d),cum=c.ok&&c.complete?S.computeScore(c.game).cumulative:null;
+    const confirmed=!!(cum&&totals.length===10&&cum.every((v,i)=>v===totals[i]));
+    if(cum&&totals.length===10&&!confirmed)d.flags=d.flags.map((f,i)=>cum[i]===totals[i]?f:worse(f,'low'));
+    return {draft:d,totals,confirmed,completeFrames,complete:!!(c.ok&&c.complete)};
+  }
+  // Preserve sequence fallback. Conflicts can never be upgraded to green.
+  function preferFrameGrid(seq,spatial){
+    if(!spatial||seq.competingRows)return seq;
+    const same=i=>JSON.stringify(seq.draft.balls[i])===JSON.stringify(spatial.draft.balls[i])&&JSON.stringify(seq.draft.fouls[i])===JSON.stringify(spatial.draft.fouls[i]);
+    const sc=check(seq.draft),take=! (sc.ok&&sc.complete)||(spatial.complete&&spatial.confirmed&&!seq.confirmed);
+    const src=take?spatial.draft:seq.draft, other=take?seq.draft:spatial.draft;
+    const d={...src,flags:src.flags.map((f,i)=>same(i)?worse(f,other.flags[i]):worse(f,'low'))};
+    if(!take)return {...seq,draft:d,detail:{...seq.detail,frameAware:'cross-check'}};
+    return {...seq,draft:d,totals:spatial.totals.length===10?spatial.totals:seq.totals,confirmed:spatial.confirmed,mostly:false,agree:spatial.confirmed?10:null,fitted:false,detail:{...seq.detail,fitRejected:false,frameAware:'positioned',positionedFrames:spatial.completeFrames}};
+  }
+
   /* ---------- draft -> checked game ---------- */
   function check(d) {
     for (let i = 0; i < 10; i++) {
@@ -496,7 +561,7 @@
     return L.join('\n');
   }
 
-  const Scan = { FIT_MAX, report, CONF_LOW, CONF_DROP, emptyDraft, fromFrames, linesFromOCR, combinePasses, tokens, classify, repairTotals, parseLines, parseText, fitToTotals, read, readText: text => read(String(text || '').split(/\r?\n/)), rackInfo, frameDone, draftFromSyms, check, keysFor, enter, nextBox, strike, clearFrame, erase, marks };
+  const Scan = { frameGrid, readFrameGrid, preferFrameGrid, FIT_MAX, report, CONF_LOW, CONF_DROP, emptyDraft, fromFrames, linesFromOCR, combinePasses, tokens, classify, repairTotals, parseLines, parseText, fitToTotals, read, readText: text => read(String(text || '').split(/\r?\n/)), rackInfo, frameDone, draftFromSyms, check, keysFor, enter, nextBox, strike, clearFrame, erase, marks };
   if (typeof module !== 'undefined' && module.exports) module.exports = Scan;
   else global.BBScan = Scan;
 })(typeof window !== 'undefined' ? window : globalThis);

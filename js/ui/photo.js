@@ -158,7 +158,7 @@ function gridStripes(ink, W, H, erase) {
       colSum[x] = s; colRun[x] = best;
     }
     const vl = stripeRuns(W, x => colSum[x] >= h * 0.6 && colRun[x] >= h * 0.55, 2).filter(r => r[1] - r[0] >= 2 && r[1] - r[0] <= Math.max(6, W * 0.06));
-    bands.push({ y0, y1, cells: vl.length });
+    bands.push({ y0, y1, cells: vl.length, borders: vl.map(r => (r[0]+r[1])/2) });
     if (vl.length < 3) continue;
     vertical += vl.length;
     vl.forEach(r => { for (let y = y0; y < y1; y++) erase.fill(1, y * W + Math.max(0, r[0] - m), y * W + Math.min(W, r[1] + m)); });
@@ -173,7 +173,7 @@ function gridStripes(ink, W, H, erase) {
       erase.fill(1, main.y1 * W, W * H);
     }
   }
-  return { horizontal: hl.length, vertical };
+  return { horizontal: hl.length, vertical, bands };
 }
 // What is left of the borders after they are rubbed out (slivers along the old edges) and specks of dust are not writing:
 // remove ink pieces that are only a few pixels wide however tall, or a few pixels tall however wide, or tiny. Pieces much
@@ -250,7 +250,7 @@ async function prepareMask(src, crop) {
   }
   // borders first (whole stripes), then what they leave behind (thin slivers along the old edges), then specks
   const erase = new Uint8Array(W * H);
-  gridStripes(ink, W, H, erase);
+  const geometry = gridStripes(ink, W, H, erase);
   const rest = new Uint8Array(W * H);
   for (let k = 0; k < W * H; k++) rest[k] = ink[k] && !erase[k] ? 1 : 0;
   const thinLines = gridLines(rest, W, H, Math.max(3, Math.round(4 * scale)));
@@ -258,7 +258,7 @@ async function prepareMask(src, crop) {
   despeckle(ink, erase, W, H);
   const mask = new Uint8Array(W * H);
   for (let k = 0; k < W * H; k++) mask[k] = ink[k] && !erase[k] ? 1 : 0;
-  return { mask, W, H };
+  return { mask, W, H, grid: Scan.frameGrid(geometry.bands, W) };
 }
 function maskToPNG(mask, W, H) {
   const c = document.createElement('canvas');
@@ -625,13 +625,16 @@ async function autoScan() {
     info.procW = pm.W; info.procH = pm.H;
     photo.scan = { photo: info };
     const passes = [], raws = [], labels = [];
-    let r = null, all = null;
+    let r = null, all = null, spatial = null;
     const take = (ls, raw, label) => { passes.push(ls); raws.push(raw); labels.push(label); all = Scan.combinePasses(passes); r = Scan.read(all.lines); };
     if (haveGlyphs) {
       // first the built-in glyph-by-glyph reader: instant, and it needs no connection
       let gl = [];
       try { gl = BBGlyphs.find(pm.mask, pm.W, pm.H).lines; } catch (e) { gl = []; }
-      if (gl.length) take(gl.map(l => ({ text: l.text, confs: l.confs })), gl.map(l => l.text).join('\n'), 'glyph reader');
+      if (gl.length) {
+        take(gl.map(l => ({ text: l.text, confs: l.confs })), gl.map(l => l.text).join('\n'), 'glyph reader');
+        spatial = Scan.readFrameGrid(gl, pm.grid);
+      }
     }
     if (!(r && !r.competingRows && (r.confirmed || r.mostly)) && haveOCR) {
       try {
@@ -647,6 +650,7 @@ async function autoScan() {
       } catch (e) { fallbackError = String((e && e.message) || e); }
     }
     if (!r) { all = Scan.combinePasses([[]]); r = Scan.read(all.lines); }
+    r = Scan.preferFrameGrid(r, spatial);
     const lines = all.lines;
     info.ms = Date.now() - t0;
     photo.scan = { photo: info, raw: raws.map((t, i) => (raws.length > 1 ? '— ' + labels[i] + ' —\n' : '') + t.replace(/\s+$/, '')).join('\n\n'), lines: lines.map(l => l.text),
@@ -677,6 +681,7 @@ async function autoScan() {
       : r.fitted ? 'Read the running totals and fitted the frames to them' + (r.detail.unique ? ' (only one game fits them)' : '') + '. Check the amber frames against the screen.' + wide
       : r.totals.length === 10 ? 'Read ' + r.marks + ' marks. The running totals it read don\u2019t fit any game, so they were probably misread. Check every frame, or type the totals in.' + wide + online
       : 'Read ' + r.marks + ' marks. The running totals weren\u2019t readable, so check every frame.' + wide + online;
+    if (r.detail.frameAware === 'positioned') photo.note = 'Read marks in their original frame cells. Check every frame; missing marks are left for you to fill.';
     if (r.detail.fitRejected) photo.note = 'Running totals do not establish a reliable roll sequence. Check the recognized marks or use Type the totals.';
     if (fallbackError) photo.note += ' Secondary reader unavailable; retained the available reading.';
   } catch (e) {
