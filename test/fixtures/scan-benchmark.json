@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "id": "legacy-mixed",
+      "condition": "clean",
+      "image": "test/fixtures/dejavu-bold.png",
+      "marks": [
+        "X",
+        "9/",
+        "72",
+        "X",
+        "X",
+        "53",
+        "X",
+        "72",
+        "X",
+        "81"
+      ],
+      "total": 153
+    },
+    {
+      "id": "perfect",
+      "condition": "clean",
+      "marks": [
+        "X",
+        "X",
+        "X",
+        "X",
+        "X",
+        "X",
+        "X",
+        "X",
+        "X",
+        "XXX"
+      ],
+      "total": 300
+    },
+    {
+      "id": "all-spares",
+      "condition": "clean",
+      "marks": [
+        "9/",
+        "9/",
+        "9/",
+        "9/",
+        "9/",
+        "9/",
+        "9/",
+        "9/",
+        "9/",
+        "9/9"
+      ],
+      "total": 190
+    },
+    {
+      "id": "open-frames",
+      "condition": "clean",
+      "marks": [
+        "81",
+        "63",
+        "72",
+        "54",
+        "90",
+        "45",
+        "36",
+        "27",
+        "18",
+        "09"
+      ],
+      "total": 90
+    },
+    {
+      "id": "gutter-game",
+      "condition": "clean",
+      "marks": [
+        "--",
+        "--",
+        "--",
+        "--",
+        "--",
+        "--",
+        "--",
+        "--",
+        "--",
+        "--"
+      ],
+      "total": 0
+    },
+    {
+      "id": "fouls-fill",
+      "condition": "dark",
+      "marks": [
+        "F/",
+        "X",
+        "72",
+        "9/",
+        "X",
+        "F2",
+        "63",
+        "X",
+        "8/",
+        "X8/"
+      ]
+    },
+    {
+      "id": "mixed-dark",
+      "condition": "dark",
+      "marks": [
+        "X",
+        "9/",
+        "72",
+        "X",
+        "X",
+        "53",
+        "X",
+        "72",
+        "X",
+        "81"
+      ],
+      "total": 153
+    },
+    {
+      "id": "mixed-rotated",
+      "condition": "rotation",
+      "marks": [
+        "X",
+        "9/",
+        "72",
+        "X",
+        "X",
+        "53",
+        "X",
+        "72",
+        "X",
+        "81"
+      ],
+      "total": 153
+    },
+    {
+      "id": "mixed-glare",
+      "condition": "glare",
+      "marks": [
+        "X",
+        "9/",
+        "72",
+        "X",
+        "X",
+        "53",
+        "X",
+        "72",
+        "X",
+        "81"
+      ],
+      "total": 153
+    },
+    {
+      "id": "mixed-mono",
+      "condition": "font",
+      "marks": [
+        "X",
+        "9/",
+        "72",
+        "X",
+        "X",
+        "53",
+        "X",
+        "72",
+        "X",
+        "81"
+      ],
+      "total": 153
+    },
+    {
+      "id": "multi-crop",
+      "condition": "multi-player",
+      "marks": [
+        "X",
+        "9/",
+        "72",
+        "X",
+        "X",
+        "53",
+        "X",
+        "72",
+        "X",
+        "81"
+      ],
+      "total": 153,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 0.5
+      }
+    },
+    {
+      "id": "multi-full",
+      "condition": "multi-player",
+      "marks": [
+        "X",
+        "9/",
+        "72",
+        "X",
+        "X",
+        "53",
+        "X",
+        "72",
+        "X",
+        "81"
+      ],
+      "total": 153,
+      "unreadable": true
+    },
+    {
+      "id": "blank",
+      "condition": "unreadable",
+      "unreadable": true,
+      "marks": null
+    }
+  ]
+}

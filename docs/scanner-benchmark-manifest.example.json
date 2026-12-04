@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "id": "example-001",
+      "condition": "overhead",
+      "image": "photos/example.jpg",
+      "marks": [
+        "X",
+        "9/",
+        "72",
+        "X",
+        "X",
+        "53",
+        "X",
+        "72",
+        "X",
+        "81"
+      ],
+      "total": 153,
+      "crop": {
+        "x": 0.1,
+        "y": 0.3,
+        "w": 0.8,
+        "h": 0.2
+      }
+    }
+  ]
+}
