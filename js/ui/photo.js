@@ -625,12 +625,15 @@ async function autoScan() {
     info.procW = pm.W; info.procH = pm.H;
     photo.scan = { photo: info };
     const passes = [], raws = [], labels = [];
-    let r = null, all = null;
+    let r = null, all = null, spatial = null;
     const take = (ls, raw, label) => { passes.push(ls); raws.push(raw); labels.push(label); all = Scan.combinePasses(passes); r = Scan.read(all.lines); };
     if (haveGlyphs) {
       // first the built-in glyph-by-glyph reader: instant, and it needs no connection
       let gl = [];
-      try { gl = BBGlyphs.find(pm.mask, pm.W, pm.H).lines; } catch (e) { gl = []; }
+      try {
+        const glyph = BBGlyphs.find(pm.mask, pm.W, pm.H, {debug:true}); gl = glyph.lines;
+        if(gl.length)try{spatial=Scan.anchorPositioned(glyph.all,pm.W,pm.H);}catch(e){spatial=null;}
+      } catch (e) { gl = []; }
       if (gl.length) take(gl.map(l => ({ text: l.text, confs: l.confs })), gl.map(l => l.text).join('\n'), 'glyph reader');
     }
     if (!(r && !r.competingRows && (r.confirmed || r.mostly)) && haveOCR) {
@@ -647,6 +650,7 @@ async function autoScan() {
       } catch (e) { fallbackError = String((e && e.message) || e); }
     }
     if (!r) { all = Scan.combinePasses([[]]); r = Scan.read(all.lines); }
+    r = Scan.chooseAnchor(r,spatial);
     const lines = all.lines;
     info.ms = Date.now() - t0;
     photo.scan = { photo: info, raw: raws.map((t, i) => (raws.length > 1 ? '— ' + labels[i] + ' —\n' : '') + t.replace(/\s+$/, '')).join('\n\n'), lines: lines.map(l => l.text),
@@ -678,6 +682,8 @@ async function autoScan() {
       : r.totals.length === 10 ? 'Read ' + r.marks + ' marks. The running totals it read don\u2019t fit any game, so they were probably misread. Check every frame, or type the totals in.' + wide + online
       : 'Read ' + r.marks + ' marks. The running totals weren\u2019t readable, so check every frame.' + wide + online;
     if (r.detail.fitRejected) photo.note = 'Running totals do not establish a reliable roll sequence. Check the recognized marks or use Type the totals.';
+    if (r.detail.spatialPreview) photo.note = 'Some marks were placed using their position on the scoreboard. All are for review; fill missing frames and check every mark before saving.';
+    if (r.detail.scoreConflict) photo.note = 'The calculated game disagrees with the detected final score. Review every frame and confirm the difference before saving.';
     if (fallbackError) photo.note += ' Secondary reader unavailable; retained the available reading.';
   } catch (e) {
     photo.note = 'Couldn’t read it — type the frames or the totals in instead.';
