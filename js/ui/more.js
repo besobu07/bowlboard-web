@@ -130,6 +130,7 @@ RENDER.more = function () {
     (Sample.has(Store) ? '' : item('sparkle', 'Load sample data', 'Example games and a demo league, labelled and removable', 'id="loadSamples"'));
   h += '<h3 class="group-title">Account</h3>' + accountItem() +
     '<h3 class="group-title">App</h3>' +
+    (window.BBAppearance ? '<label class="list-item appearance-setting"><span class="grow"><strong>Appearance</strong><span class="small muted"> · Choose your theme</span></span><select id="appearanceChoice" aria-label="Appearance">' + ['paper','ink','system'].map(v=>'<option value="'+v+'"'+(BBAppearance.get()===v?' selected':'')+'>'+({paper:'Paper (light)',ink:'Ink (dark)',system:'System'}[v])+'</option>').join('')+'</select></label>' : '') +
     item('user', 'Your name', prof.name ? esc(prof.name) : 'For the greeting on Home', 'id="setName"') +
     '<label class="list-item toggle-item"><span class="li-ic">' + icon('vibrate') + '</span><div class="grow"><div class="t">Vibrate on taps</div><div class="s">Pins, strikes and spares (phones that support it)</div></div>' +
     '<input type="checkbox" class="switch" id="setHaptics"' + (prof.haptics === false ? '' : ' checked') + '></label>' +
@@ -138,6 +139,7 @@ RENDER.more = function () {
   h += item('mail', 'Contact us', 'Questions, ideas or a problem? hello@bowlboard.app', 'id="contactUs"');
   h += '<div class="about"><img class="about-icon" src="app-icon.png" alt=""><img class="about-wordmark" src="wordmark.png" alt="BowlBoard"><p class="tagline">Built for Bowlers</p><p class="small muted">BowlBoard ' + VERSION + ' · <a href="https://bowlboard.app" target="_blank" rel="noopener">bowlboard.app</a> · your data stays on this device</p></div>';
   screenRoot().innerHTML = h;
+  on('appearanceChoice', 'change', e => window.BBAppearance.set(e.target.value));
   on('installApp', 'click', installFlow);
   on('contactUs', 'click', () => { const u = 'mailto:hello@bowlboard.app?subject=' + encodeURIComponent('BowlBoard ' + VERSION); if (EMBED) BB.copyText('hello@bowlboard.app').then(ok => toast(ok ? 'Email address copied: hello@bowlboard.app' : 'Email us at hello@bowlboard.app', 4000)); else window.location.href = u; });
   on('moreImportScores', 'click', () => BB.importScoresSheet());
