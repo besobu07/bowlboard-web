@@ -1,0 +1,42 @@
+name: Isolated Supabase browser integration
+on:
+  push:
+    branches: [development/account-reliability-phase-1]
+    paths: [test/account-auth-integration.test.js, test/fixtures/account-local-schema.sql, .github/workflows/account-auth-integration.yml, js/account.js]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        with:
+          version: '2.122.1'
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - name: Start disposable local stack
+        run: |
+          supabase init
+          supabase start
+          supabase status -o env > "$RUNNER_TEMP/local-supabase.env"
+      - name: Apply test schema only to local stack
+        run: |
+          set -a
+          source "$RUNNER_TEMP/local-supabase.env"
+          set +a
+          case "$DB_URL" in postgresql://postgres:postgres@127.0.0.1:*|postgresql://postgres:postgres@localhost:*) ;; *) exit 1;; esac
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f test/fixtures/account-local-schema.sql
+      - name: Real browser accounts and RLS
+        run: |
+          set -a
+          source "$RUNNER_TEMP/local-supabase.env"
+          set +a
+          node test/account-auth-integration.test.js
+      - if: always()
+        run: supabase stop --no-backup
