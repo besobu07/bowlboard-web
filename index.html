@@ -14,6 +14,20 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="BowlBoard">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+(function(){
+  var key='bowlboard.appearance', media=window.matchMedia('(prefers-color-scheme: dark)'), choice='paper';
+  try { var saved=localStorage.getItem(key); if(['paper','ink','system'].includes(saved)) choice=saved; } catch(e){}
+  function apply(){
+    var mode=choice==='system'?(media.matches?'ink':'paper'):choice;
+    document.documentElement.dataset.appearance=mode;
+    document.querySelector('meta[name="theme-color"]').content=mode==='paper'?'#F0EAD6':'#0E0E0E';
+  }
+  window.BBAppearance={get:function(){return choice;},set:function(value){if(!['paper','ink','system'].includes(value))return;choice=value;try{localStorage.setItem(key,value);}catch(e){}apply();}};
+  if(media.addEventListener)media.addEventListener('change',apply);else if(media.addListener)media.addListener(apply);
+  apply();
+})();
+</script>
 <link rel="stylesheet" href="styles.css">
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous" defer></script>
 </head>
