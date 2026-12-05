@@ -15,7 +15,7 @@ async function main(){
  const b=await admin('POST','users',{email:emails[1],password:pass,email_confirm:true});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port+'/';const browser=await chromium.launch();
  try{
-  async function page(){const ctx=await browser.newContext({serviceWorkers:'block'});await ctx.route('**/*',route=>{const u=route.request().url();if(u===base+'js/config.js')return route.fulfill({contentType:'application/javascript',body:'window.BB_SUPABASE='+JSON.stringify({url:API,anonKey:anon})+';window.BB_USAGE={enabled:false};'});if(u.startsWith(base)||u.startsWith(API+'/'))return route.continue();return route.abort();});const p=await ctx.newPage();await p.goto(base);await p.waitForFunction(()=>window.BBAccount&&window.BBStore);await p.evaluate(async()=>{await BBAccount.client.auth.getSession();});return p;}
+  async function page(usage=false){const ctx=await browser.newContext({serviceWorkers:'block'});await ctx.route('**/*',route=>{const u=route.request().url();if(u===base+'js/config.js')return route.fulfill({contentType:'application/javascript',body:'window.BB_SUPABASE='+JSON.stringify({url:API,anonKey:anon})+';window.BB_USAGE='+JSON.stringify({enabled:usage,version:'1.3.1'})+';'});if(u.startsWith(base)||u.startsWith(API+'/'))return route.continue();return route.abort();});const p=await ctx.newPage();await p.goto(base+(usage?'?utm_source=reddit':''));await p.waitForFunction(()=>window.BBAccount&&window.BBStore);await p.evaluate(async()=>{await BBAccount.client.auth.getSession();});return p;}
   async function login(p,i){return p.evaluate(async ({email,pw})=>{await BBAccount.signIn(email,pw);return BBAccount.reconcileAfterLogin();},{email:emails[i],pw:pass});}
   async function settle(p){await p.waitForFunction(()=>!BBAccount.status().syncing&&BBAccount.status().phase==='ready'&&!BBAccount.status().dirty,{},{timeout:20000});}
   const p=await page();await p.evaluate(()=>{BBStore.state.games=[];BBStore.state.leagues=[];BBStore.state.centers=[];BBStore.state.balls=[];BBStore.state.profile={name:''};BBStore.save();});
@@ -40,7 +40,23 @@ async function main(){
   eq(await r.evaluate(()=>BBAccount.deleteAccount()),true);eq(await r.evaluate(()=>BBAccount.status().signedIn),false);
   const own=await fetch(API+'/rest/v1/bowlboard_sync_v2?select=user_id&user_id=eq.'+b.id,{headers:{apikey:anon,Authorization:'Bearer '+old}});if(own.ok)eq(await own.json(),[]);else ok([401,403].includes(own.status));
   const reinsertion=await fetch(API+'/rest/v1/bowlboard_sync_v2',{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+old,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({user_id:b.id,data:{games:[]},revision:1})});ok(!reinsertion.ok);
-  console.log(n+' real local Supabase/browser assertions passed');
+  // Consent UI and real anonymous PostgREST ingestion.
+  const guest=await page(true);
+  await guest.waitForSelector('#usageDecline');
+  const readUsage=async()=>{const res=await fetch(API+'/rest/v1/bowlboard_usage_daily?select=*',{headers:{apikey:service,Authorization:'Bearer '+service}});ok(res.ok);return res.json();};
+  eq((await readUsage()).length,0);
+  await guest.click('#usageDecline');eq(await guest.evaluate(()=>BBUsage.allowed()),false);eq((await readUsage()).length,0);
+  await guest.reload();await guest.waitForSelector('.tabbar');eq(await guest.locator('#usageAccept').count(),0);
+  await guest.click('[data-nav="more"]');await guest.check('#usageConsent');await guest.waitForFunction(()=>BBUsage.allowed());
+  // Wait for the real network write and daily deduplication.
+  let rows=[];for(let i=0;i<30;i++){rows=await readUsage();if(rows.length)break;await new Promise(r=>setTimeout(r,200));}
+  eq(rows.length,1);eq(rows[0].event_kind,'app_open');eq(rows[0].account_mode,'guest');eq(rows[0].campaign,'reddit');
+  const receipt=await guest.evaluate(()=>BBUsage.receipts()[0]);eq(rows[0].deletion_hash,crypto.createHash('sha256').update(receipt).digest('hex'));
+  eq(await guest.evaluate(()=>BBUsage.record('app_open')),false);
+  eq(await guest.evaluate(()=>BBUsage.record('game_logged')),true);eq((await readUsage()).length,2);
+  const publicRead=await fetch(API+'/rest/v1/bowlboard_usage_daily?select=*',{headers:{apikey:anon,Authorization:'Bearer '+anon}});ok(!publicRead.ok);
+  await guest.uncheck('#usageConsent');eq(await guest.evaluate(()=>BBUsage.allowed()),false);eq(await guest.evaluate(()=>BBUsage.record('scan_attempt')),false);eq(await guest.evaluate(()=>BBUsage.receipts().length),1);eq((await readUsage()).length,2);
+  console.log(n+' real local Supabase/browser assertions passed, including guest consent and ingestion');
  }finally{await browser.close();server.close();await admin('DELETE','users/'+a.id).catch(()=>{});await admin('DELETE','users/'+b.id).catch(()=>{});}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;server.close();});

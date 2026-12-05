@@ -1,7 +1,7 @@
 /* Consent-gated daily activity indicators; no game or account details. */
 (function(global){
 'use strict';
-const RECEIPTS='bowlboard.usage.receipts.v1',KEY='bowlboard.usage.v1',cfg=global.BB_USAGE||{},events=new Set(['app_open','game_logged','scan_attempt','scan_review','feedback_prepared']),sources=new Set(['direct','reddit','x','facebook','league','other']);
+const CHOICE='bowlboard.usage.choice.v1',RECEIPTS='bowlboard.usage.receipts.v1',KEY='bowlboard.usage.v1',cfg=global.BB_USAGE||{},events=new Set(['app_open','game_logged','scan_attempt','scan_review','feedback_prepared']),sources=new Set(['direct','reddit','x','facebook','league','other']);
 const validId=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x);
 const pending=new Set();
 function receipts(){try{const a=JSON.parse(global.localStorage.getItem(RECEIPTS)||'[]');return Array.isArray(a)?a.filter(validId):[];}catch(e){return [];}}
@@ -12,7 +12,8 @@ function write(x){try{global.localStorage.setItem(KEY,JSON.stringify(x));return 
 function campaign(){try{const v=new global.URL(global.location.href).searchParams.get('utm_source');return !v?'direct':sources.has(v.toLowerCase())?v.toLowerCase():'other';}catch(e){return 'direct';}}
 function enabled(){return cfg.enabled===true;}
 function allowed(){return !!read();}
-function setAllowed(yes){if(!yes){try{global.localStorage.removeItem(KEY);return !read();}catch(e){return false;}}if(!enabled())return false;if(read())return true;try{const id=global.crypto.randomUUID(),receipt=global.crypto.randomUUID();return id!==receipt&&validId(id)&&validId(receipt)&&remember(receipt)&&write({allowed:true,id,receipt,source:campaign(),day:'',sent:[]})&&!!read();}catch(e){return false;}}
+function shouldPrompt(){if(!enabled()||allowed())return false;try{return global.localStorage.getItem(CHOICE)!=='declined';}catch(e){return false;}}
+function setAllowed(yes){if(!yes){try{global.localStorage.removeItem(KEY);global.localStorage.setItem(CHOICE,'declined');return !read();}catch(e){return false;}}if(!enabled())return false;if(read())return true;try{const id=global.crypto.randomUUID(),receipt=global.crypto.randomUUID();return id!==receipt&&validId(id)&&validId(receipt)&&remember(receipt)&&write({allowed:true,id,receipt,source:campaign(),day:'',sent:[]})&&!!read();}catch(e){return false;}}
 function mode(){try{const a=global.BBAccount;return a?a.status().signedIn?'signed_in':'guest':'unknown';}catch(e){return 'unknown';}}
 async function record(kind){
  if(!enabled()||!events.has(kind))return false;
@@ -29,5 +30,5 @@ async function record(kind){
   return true;
  }catch(e){return false;}finally{pending.delete(token);}
 }
-global.BBUsage={enabled,allowed,setAllowed,record,receipts};
+global.BBUsage={enabled,allowed,setAllowed,record,receipts,shouldPrompt};
 })(typeof window!=='undefined'?window:globalThis);

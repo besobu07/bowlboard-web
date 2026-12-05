@@ -13,7 +13,7 @@ function harness(enabled=true){
  const body=JSON.parse(h.calls[0].body);eq(Object.keys(body).sort(),['account_mode','app_version','browser_id','campaign','consent_version','deletion_hash','event_kind']);eq(body.deletion_hash,'ab'.repeat(32));eq(JSON.stringify(body).includes('87654321'),false);eq(h.api.receipts(),['87654321-4321-4321-8321-abcdef123456']);eq(body.campaign,'reddit');eq(body.account_mode,'guest');eq(h.calls[0].credentials,'omit');eq(h.calls[0].referrerPolicy,'no-referrer');eq(Object.keys(h.calls[0].headers).includes('Authorization'),false);eq(await h.api.record('secret'),false);
  eq(await h.api.record('game_logged'),true);eq(await h.api.record('game_logged'),false);
  h.w.navigator.onLine=false;eq(await h.api.record('scan_attempt'),false);h.w.navigator.onLine=true;eq(await h.api.record('scan_attempt'),true);
- eq(h.api.setAllowed(false),true);eq(h.api.allowed(),false);eq(await h.api.record('scan_review'),false);eq(h.storage.size,1);eq(h.api.receipts().length,1);eq(h.calls.length,3);
+ eq(h.api.setAllowed(false),true);eq(h.api.allowed(),false);eq(await h.api.record('scan_review'),false);eq(h.storage.size,2);eq(h.api.shouldPrompt(),false);eq(h.api.receipts().length,1);eq(h.calls.length,3);
  h=harness();h.w.location.href='https://example.invalid/?utm_source=private-name';h.api.setAllowed(true);await h.api.record('app_open');eq(JSON.parse(h.calls[0].body).campaign,'other');
  h=harness();h.api.setAllowed(true);h.w.fetch=async()=>({ok:false,status:403});eq(await h.api.record('app_open'),false);h.w.fetch=async()=>({ok:false,status:409});eq(await h.api.record('app_open'),true);eq(await h.api.record('app_open'),false);
  console.log(n+' usage privacy assertions passed');

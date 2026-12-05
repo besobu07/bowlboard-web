@@ -156,7 +156,7 @@ RENDER.more = function () {
   on('setHaptics', 'change', e => { st.profile = Object.assign({}, st.profile, { haptics: e.target.checked }); Store.save(); if (e.target.checked) BB.haptic('tap'); });
   on('accountOpen', 'click', accountSheet);
   on('usageReceipts','click',()=>{const codes=BBUsage.receipts();BB.textSheet('bowlboard-privacy-receipts.txt','Keep these private. To request deletion, email hello@bowlboard.app with the receipt(s). These are separate from your account and do not contain game data.\n\n'+(codes.join('\n')||'No receipts on this browser.'));});
-  on('usageConsent','change',e=>{const yes=e.target.checked;if(!BBUsage.setAllowed(yes)){e.target.checked=BBUsage.allowed();toast('Could not save your privacy choice');return;}if(yes)BBUsage.record('app_open');});
+  on('usageConsent','change',e=>{const yes=e.target.checked;if(!BBUsage.setAllowed(yes)){e.target.checked=BBUsage.allowed();toast('Could not save your privacy choice');return;}if(yes)BBUsage.record('app_open');rerender();});
 };
 
 /* ---------- centers ---------- */
