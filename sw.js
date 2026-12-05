@@ -1,7 +1,7 @@
 /* BowlBoard offline support: keeps the app itself on the phone so it opens at the
  * lanes with no signal. Your games are stored separately (localStorage/IndexedDB)
  * and are never touched here. tools/stamp-sw.js stamps VERSION (a fingerprint of the cached files); `npm test` fails if it is stale. */
-const VERSION = '7fdd546a6a';
+const VERSION = '0d84f958f1';
 const CACHE = 'bowlboard-' + VERSION;
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
@@ -12,6 +12,7 @@ const ASSETS = [
   './js/vendor/supabase-2.119.2.min.js',
   './js/config.js',
   './js/account.js',
+  './js/usage.js',
   './js/league.js',
   './js/xlsx.js',
   './js/games-import.js',

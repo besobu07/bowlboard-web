@@ -93,18 +93,28 @@ const check = (c, name, extra) => { if (c) pass++; else { fail++; console.log('F
   // 4c. Review safety with injected recognition results, exercising real browser UI.
   await page.evaluate(() => {
     BBPhoto.setDraft(Array.from({length:10}, () => [8,1]));
+    BBPhoto.scan.originalDraft=JSON.parse(JSON.stringify(BBPhoto.draft));
     BBPhoto.totals = Array(10).fill(0);
     BBPhoto.cropping = false; BB.RENDER.photo();
   });
   check(await page.isDisabled('#savePhotoBtn'), 'unverified scanned game cannot save');
+  check(!(await page.isChecked('#scanFeedbackConsent')) && !(await page.isChecked('#scanPhotoConsent')), 'feedback and photo sharing both unchecked by default');
+  await page.check('#scanFeedbackConsent');
+  check(await page.isDisabled('#prepareFeedback'), 'feedback requires completed verified draft');
   check((await text('#reviewStatus')).includes('screen shows 0'), 'zero is a detected total');
   await page.check('#phChecked');
   check(await page.isDisabled('#savePhotoBtn'), 'mismatch requires separate acknowledgment');
   await page.check('#phMismatch');
   check(!(await page.isDisabled('#savePhotoBtn')), 'acknowledged mismatch allows save');
+  await page.uncheck('#scanFeedbackConsent');
+  check(!(await page.isDisabled('#savePhotoBtn')), 'declining optional feedback never blocks saving');
+  await page.check('#scanFeedbackConsent');await page.check('#scanPhotoConsent');
+  await page.click('#prepareFeedback');await page.waitForSelector('#feedbackAttachment:not([hidden])');
+  check(await page.evaluate(()=>{const a=document.querySelector('[data-feedback-mail]'),b=document.querySelector('#feedbackPhotoDownload');return a&&b.href.startsWith('data:image/jpeg')&&decodeURIComponent(a.href).includes('correctedTotal')&&!decodeURIComponent(a.href).includes('raw OCR');}), 'photo opt-in prepares local crop and structured email draft');
   await page.click('#phEditor [data-frame="0"]');
   await page.click('#phEditor [data-key="7"]');
   check(!(await page.isChecked('#phChecked')) && !(await page.isChecked('#phMismatch')) && await page.isDisabled('#savePhotoBtn'), 'editing clears both acknowledgments');
+  check(await page.isDisabled('#prepareFeedback') && await page.evaluate(()=>document.querySelector('#feedbackAttachment').hidden&&!document.querySelector('[data-feedback-mail]').hasAttribute('href')), 'editing invalidates prepared feedback and photo link');
   await page.evaluate(() => {
     BBPhoto.draft = null; BBPhoto.scanned = false; BBPhoto.crop = null;
     BBPhoto.rowConfirmed = false; BBPhoto.cropping = false; BB.RENDER.photo();

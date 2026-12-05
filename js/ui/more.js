@@ -14,7 +14,7 @@ function accountItem() {
   const a = Account && Account.status ? Account.status() : { configured: false, signedIn: false };
   if (!a.configured) return item('user', 'Account', 'Accounts beta not connected yet', 'id="accountOpen"');
   if (!a.signedIn) return item('user', 'Create account / Sign in', 'Sync your bowling history across devices', 'id="accountOpen"');
-  return item('check', 'Signed in as ' + esc(a.name || a.email), a.syncing ? 'Syncing your bowling history…' : 'Cloud sync is on', 'id="accountOpen"');
+  return item('check', 'Signed in as ' + esc(a.name || a.email), esc(a.label), 'id="accountOpen"');
 }
 
 function accountError(e) {
@@ -30,6 +30,7 @@ async function finishAccountLogin() {
     if (r.action === 'conflict') BB.accountConflictSheet(r.cloud);
     else if (r.action === 'uploaded-local') toast('Your bowling history is now backed up to your account', 3500);
     else if (r.action === 'downloaded-cloud') toast('Your bowling history is ready');
+    else if (r.action === 'foreign-owner') toast('This browser holds another account’s local history. Use a separate browser profile; sync is paused.', 6000);
     rerender();
   } catch (e) { toast('Account connected, but sync needs another try'); }
 }
@@ -41,11 +42,11 @@ function accountSheet() {
   }
   const st = Account.status();
   if (st.signedIn) {
-    openSheet('<h3>Your BowlBoard account</h3><div class="card compact"><strong>' + esc(st.name || 'BowlBoard bowler') + '</strong><div class="small muted mt4">' + esc(st.email) + '</div><div class="small muted mt4">' + (st.syncing ? 'Syncing…' : 'Cloud sync is on') + '</div></div>' +
+    openSheet('<h3>Your BowlBoard account</h3><div class="card compact"><strong>' + esc(st.name || 'BowlBoard bowler') + '</strong><div class="small muted mt4">' + esc(st.email) + '</div><div class="small muted mt4">' + esc(st.label) + (st.cloudAt ? ' · last sync ' + esc(new Date(st.cloudAt).toLocaleString()) : '') + '</div></div>' +
       '<div class="row mt12"><button class="btn secondary grow" id="accountSync">Sync now</button><button class="btn danger grow" id="accountSignOut">Sign out</button></div>' +
       '<button class="link-btn danger mt12" id="accountDelete">Delete account</button>' +
       '<p class="small muted mt12">Your score history syncs to your account. Score-sheet photos remain on this device during the beta.</p>', sh => {
-        sh.querySelector('#accountSync').addEventListener('click', async () => { try { await Account.pushCloud(); toast('BowlBoard is synced'); closeSheet(); rerender(); } catch (e) { toast('Couldn’t sync right now'); } });
+        sh.querySelector('#accountSync').addEventListener('click', async () => { try { const a=Account.status(); if(a.foreignOwner){toast('Use a separate browser profile for another account.',5000);return;} if(a.phase!=='ready'){closeSheet();await finishAccountLogin();return;} if(await Account.pushCloud()){toast('BowlBoard is synced');closeSheet();rerender();}else toast('Sync is paused or already in progress'); } catch (e) { if(e.message==='CLOUD_CONFLICT')BB.accountConflictSheet();else toast('Couldn’t sync right now'); } });
         sh.querySelector('#accountSignOut').addEventListener('click', async () => { try { await Account.signOut(); toast('Signed out — your local data stays on this device'); closeSheet(); rerender(); } catch (e) { toast(e.message || 'Couldn’t sign out'); } });
         sh.querySelector('#accountDelete').addEventListener('click', async () => {
           const ok = await ask('Delete your BowlBoard account? Your cloud bowling history will be deleted. Your local history on this device will stay here. This cannot be undone.');
@@ -60,7 +61,7 @@ function accountSheet() {
     '<div class="segmented"><button class="active" id="acctTabCreate" type="button">Create account</button><button id="acctTabSignIn" type="button">Sign in</button></div>' +
     '<div id="acctCreateForm"><label class="field">Name<input type="text" id="acctName" autocomplete="name" placeholder="First name or nickname"></label><label class="field">Email<input type="email" id="acctEmail" autocomplete="email" inputmode="email" placeholder="you@example.com"></label><label class="field">Password<input type="password" id="acctPassword" autocomplete="new-password" placeholder="At least 6 characters"></label><button class="btn" id="acctCreate">Create account</button></div>' +
     '<div id="acctSignInForm" hidden><label class="field">Email<input type="email" id="acctLoginEmail" autocomplete="email" inputmode="email"></label><label class="field">Password<input type="password" id="acctLoginPassword" autocomplete="current-password"></label><button class="btn" id="acctLogin">Sign in</button><button class="link-btn mt8" id="acctReset">Forgot password?</button></div>' +
-    '<p class="small muted mt12">For the private beta, account data is separated by user. BowlBoard stays usable offline.</p>', sh => {
+    '<p class="small muted mt12">Cloud records are separated by account. Local history stays in this browser even after sign-out; use separate browser profiles for different people.</p>', sh => {
       const create = sh.querySelector('#acctCreateForm'), login = sh.querySelector('#acctSignInForm'), ctab = sh.querySelector('#acctTabCreate'), ltab = sh.querySelector('#acctTabSignIn');
       const setTab = c => { create.hidden = !c; login.hidden = c; ctab.classList.toggle('active', c); ltab.classList.toggle('active', !c); };
       ctab.addEventListener('click', () => setTab(true)); ltab.addEventListener('click', () => setTab(false));
@@ -97,13 +98,18 @@ BB.accountPasswordResetSheet = function () {
 };
 
 BB.accountConflictSheet = async function (cloud) {
-  if (!cloud && Account && Account.fetchCloud) { try { cloud = await Account.fetchCloud(); } catch (e) {} }
-  const n = (cloud && cloud.data && cloud.data.games || []).length;
-  openSheet('<h3>Choose your bowling history</h3><p class="muted">This device already has bowling data, and this account has a cloud copy. BowlBoard won’t silently overwrite either one.</p>' +
-    '<div class="card"><strong>This device</strong><div class="small muted mt4">Your current games and settings</div></div><div class="card"><strong>Cloud copy</strong><div class="small muted mt4">' + n + ' game' + (n === 1 ? '' : 's') + ' · last updated ' + esc(cloud.updatedAt ? new Date(cloud.updatedAt).toLocaleString() : 'recently') + '</div></div>' +
-    '<div class="row mt12"><button class="btn secondary grow" id="useDevice">Keep this device</button><button class="btn grow" id="useCloud">Use cloud copy</button></div><p class="small muted mt12">Choosing the cloud copy first creates a local safety snapshot. Choosing this device uploads it to your account.</p>', sh => {
-      sh.querySelector('#useDevice').addEventListener('click', async () => { try { await Account.pushCloud(); closeSheet(); toast('This device is now the cloud copy'); rerender(); } catch (e) { toast('Couldn’t upload this device'); } });
-      sh.querySelector('#useCloud').addEventListener('click', async () => { try { await Account.pullCloud(); closeSheet(); toast('Cloud history loaded'); rerender(); } catch (e) { toast('Couldn’t load the cloud copy'); } });
+  if (Account.status().foreignOwner) { toast('Another account owns this browser history. Sync paused; use a separate browser profile.',6000); return; }
+  if (cloud === undefined) { try { cloud = await Account.fetchCloud(); } catch (e) { toast('Could not load the cloud copy; sync stays paused.'); return; } }
+  const n=(cloud&&cloud.data&&cloud.data.games||[]).length;
+  openSheet('<h3>Choose your bowling history</h3><p class="muted">Automatic sync is paused. Only upload this device if these are your records. '+(cloud?'Choosing the device replaces the cloud copy.':'There is no cloud copy yet.')+'</p>'+
+    '<div class="card"><strong>This device</strong><div class="small muted mt4">Your current games and settings</div></div>'+
+    (cloud?'<div class="card"><strong>Cloud copy</strong><div class="small muted mt4">'+n+' games · '+esc(cloud.updatedAt?new Date(cloud.updatedAt).toLocaleString():'recently')+'</div></div>':'')+
+    '<label class="check"><input id="ownHistory" type="checkbox"> These device records are mine and I want to upload them to this account.</label>'+
+    '<div class="row mt12"><button class="btn secondary grow" id="useDevice" disabled>Upload this device</button>'+(cloud?'<button class="btn grow" id="useCloud">Use cloud copy</button>':'')+'</div><p class="small muted mt12">Cloud restore requires a successful local safety copy when records exist. Closing this dialog leaves sync paused.</p>',sh=>{
+      const d=sh.querySelector('#useDevice'),c=sh.querySelector('#useCloud'),ack=sh.querySelector('#ownHistory');
+      ack.addEventListener('change',()=>d.disabled=!ack.checked);
+      d.addEventListener('click',async()=>{if(!ack.checked)return;d.disabled=true;if(c)c.disabled=true;try{if(await Account.keepDevice(cloud)){closeSheet();toast('This device is now the cloud copy');rerender();}else toast('Sync remains paused');}catch(e){if(e.message==='CLOUD_CONFLICT')BB.accountConflictSheet();else toast('Could not upload this device — sync remains paused');}finally{d.disabled=!ack.checked;if(c)c.disabled=false;}});
+      if(c)c.addEventListener('click',async()=>{d.disabled=true;c.disabled=true;try{const r=await Account.pullCloud(cloud);if(r.found){closeSheet();toast('Cloud history loaded');rerender();}else toast('Cloud copy not loaded');}catch(e){if(e.message==='CLOUD_CONFLICT')BB.accountConflictSheet();else toast(e.message||'Could not load cloud copy');}finally{d.disabled=!ack.checked;c.disabled=false;}});
     });
 };
 
@@ -127,7 +133,8 @@ RENDER.more = function () {
     item('user', 'Your name', prof.name ? esc(prof.name) : 'For the greeting on Home', 'id="setName"') +
     '<label class="list-item toggle-item"><span class="li-ic">' + icon('vibrate') + '</span><div class="grow"><div class="t">Vibrate on taps</div><div class="s">Pins, strikes and spares (phones that support it)</div></div>' +
     '<input type="checkbox" class="switch" id="setHaptics"' + (prof.haptics === false ? '' : ' checked') + '></label>' +
-    installItemHTML();
+    installItemHTML() + (window.BBUsage && BBUsage.enabled() ? '<label class="list-item toggle-item"><span class="li-ic">'+icon('shield')+'</span><div class="grow"><div class="t">Share optional usage statistics</div><div class="s">Daily activity only, no scores or account details. <a href="https://bowlboard.app/privacy.html" target="_blank" rel="noopener">Privacy policy</a></div></div><input type="checkbox" class="switch" id="usageConsent"'+(BBUsage.allowed()?' checked':'')+'></label>' : '');
+  if(window.BBUsage&&BBUsage.enabled()&&BBUsage.receipts().length) h += item('shield','Usage privacy receipts','Copy your private deletion receipts','id="usageReceipts"');
   h += item('mail', 'Contact us', 'Questions, ideas or a problem? hello@bowlboard.app', 'id="contactUs"');
   h += '<div class="about"><img class="about-icon" src="app-icon.png" alt=""><img class="about-wordmark" src="wordmark.png" alt="BowlBoard"><p class="tagline">Built for Bowlers</p><p class="small muted">BowlBoard ' + VERSION + ' · <a href="https://bowlboard.app" target="_blank" rel="noopener">bowlboard.app</a> · your data stays on this device</p></div>';
   screenRoot().innerHTML = h;
@@ -148,6 +155,8 @@ RENDER.more = function () {
   }));
   on('setHaptics', 'change', e => { st.profile = Object.assign({}, st.profile, { haptics: e.target.checked }); Store.save(); if (e.target.checked) BB.haptic('tap'); });
   on('accountOpen', 'click', accountSheet);
+  on('usageReceipts','click',()=>{const codes=BBUsage.receipts();BB.textSheet('bowlboard-privacy-receipts.txt','Keep these private. To request deletion, email hello@bowlboard.app with the receipt(s). These are separate from your account and do not contain game data.\n\n'+(codes.join('\n')||'No receipts on this browser.'));});
+  on('usageConsent','change',e=>{const yes=e.target.checked;if(!BBUsage.setAllowed(yes)){e.target.checked=BBUsage.allowed();toast('Could not save your privacy choice');return;}if(yes)BBUsage.record('app_open');rerender();});
 };
 
 /* ---------- centers ---------- */

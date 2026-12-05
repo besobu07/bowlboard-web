@@ -21,5 +21,6 @@ setTimeout(() => { if (!Store.recovery) Store.snapshots.auto(); }, 1500);
 window.BBEntry = () => BB.entry;
 window.BBScanTest = { checkRunning: BB.checkRunning };
 
-document.addEventListener('DOMContentLoaded', () => BB.show('home'));
+document.addEventListener('DOMContentLoaded', () => {BB.show('home');if(window.BBUsage)BBUsage.record('app_open');});
+window.addEventListener('online',()=>{if(window.BBUsage)BBUsage.record('app_open');});
 })();

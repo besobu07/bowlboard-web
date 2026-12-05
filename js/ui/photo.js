@@ -401,6 +401,7 @@ RENDER.photo = function () {
     } else h += '<div class="small muted">Tap a frame, then its marks on the keypad.</div>';
     h += '<div id="phEditor"></div><div class="scan-status" id="reviewStatus" aria-live="polite"></div>';
     if (photo.scanned) h += '<label class="check"><input type="checkbox" id="phMismatch"> I verified the photo and accept the difference from the detected total</label><label class="check"><input type="checkbox" id="phChecked"' + (photo.checked ? ' checked' : '') + '> I checked every frame against the screen</label>';
+    if(photo.scanned && photo.scan && photo.scan.originalDraft) h += '<div class="card compact mt12"><strong>Help improve BowlBoard</strong><p class="small muted">Optional. Your choice does not affect saving your game.</p><label class="check"><input type="checkbox" id="scanFeedbackConsent"> Share my scan results and corrections to help improve scanner accuracy.</label><div id="scanFeedbackExtra" hidden><label class="check"><input type="checkbox" id="scanPhotoConsent"> Also prepare my selected scoreboard row for sharing. (Optional)</label><p class="small muted">Only share photos you have permission to share. Check for other players’ names before attaching. The email draft contains no raw OCR text, and nothing is sent until you send it.</p><button class="btn secondary" id="prepareFeedback" disabled>Prepare feedback email</button><div id="feedbackAttachment" hidden><p class="small muted">Save the cropped image and attach it to the email yourself.</p><a class="btn secondary" id="feedbackPhotoDownload" download="bowlboard-scoreboard.jpg">Save selected row</a></div></div></div>';
     h += '<button class="btn" id="savePhotoBtn" disabled>Save</button>';
   }
   h += '</div>';
@@ -494,6 +495,7 @@ function bindReview(root, su) {
       if (checkedBox) checkedBox.checked = false;
       if (mismatchBox) mismatchBox.checked = false;
       reviewedSignature = signature;
+      const prepared=root.querySelector('#feedbackAttachment');if(prepared){prepared.hidden=true;prepared.querySelectorAll('a').forEach(a=>a.removeAttribute('href'));}
     }
     last = r;
     let ok = r.ok && r.complete, msg;
@@ -508,12 +510,38 @@ function bindReview(root, su) {
     const gated = photo.scanning || (ok && photo.scanned && (!photo.checked || (mismatch && !(mismatchBox && mismatchBox.checked))));
     st.textContent = msg; st.className = 'scan-status' + (ok && !mismatch ? ' good' : '');
     btn.disabled = !ok || gated;
+    const feedback=root.querySelector('#prepareFeedback');const consent=root.querySelector('#scanFeedbackConsent');if(feedback)feedback.disabled=!ok||gated||!consent.checked;
     btn.textContent = ok ? 'Save — ' + r.total : 'Save';
     return { ok: ok && !gated, msg: gated ? (mismatch ? 'Confirm every frame and acknowledge the detected score difference.' : 'Tick the box once you’ve checked every frame.') : msg };
   };
   const ed = frameEditor(root.querySelector('#phEditor'), D, { prefix: 'ph', status });
-  on('phChecked', 'change', e => { photo.checked = e.target.checked; status(last || Scan.check(D)); });
-  on('phMismatch', 'change', () => status(last || Scan.check(D)));
+  on('phChecked', 'change', e => { photo.checked = e.target.checked; if(!photo.checked)clearPrepared();status(last || Scan.check(D)); });
+  on('phMismatch', 'change', () => {clearPrepared();status(last || Scan.check(D));});
+  function clearPrepared(){const prepared=root.querySelector('#feedbackAttachment');if(prepared){prepared.hidden=true;prepared.querySelectorAll('a').forEach(a=>a.removeAttribute('href'));}}
+  const consent=root.querySelector('#scanFeedbackConsent'), photoConsent=root.querySelector('#scanPhotoConsent'), extra=root.querySelector('#scanFeedbackExtra'), attachment=root.querySelector('#feedbackAttachment');
+  if(consent){
+    consent.addEventListener('change',()=>{extra.hidden=!consent.checked;if(!consent.checked){photoConsent.checked=false;clearPrepared();}status(Scan.check(D));});
+    photoConsent.addEventListener('change',clearPrepared);
+    on('prepareFeedback','click',async()=>{
+      if(!consent.checked||!status(Scan.check(D)).ok)return;
+      const sc=photo.scan,original=sc.originalDraft,corrected=JSON.parse(JSON.stringify(D)),withPhoto=photoConsent.checked;
+      const body=JSON.stringify({purpose:'Scanner improvement',consentVersion:1,version:BB.VERSION,original:original.balls.map((_,i)=>Scan.marks(original,i).join('')),corrected:corrected.balls.map((_,i)=>Scan.marks(corrected,i).join('')),flags:original.flags,detectedTotals:photo.totals.slice(),correctedTotal:Scan.check(corrected).total,photoRequested:withPhoto},null,1);
+      const href='mailto:hello@bowlboard.app?subject='+encodeURIComponent('BowlBoard scanner feedback')+'&body='+encodeURIComponent(body);
+      if(window.BBUsage)BBUsage.record('feedback_prepared');
+      if(withPhoto){
+        try{
+          const im=await loadImage(photo.img);if(!root.contains(consent)||photo.scan!==sc||!consent.checked||!photoConsent.checked||JSON.stringify(D)!==JSON.stringify(corrected)||!status(Scan.check(D)).ok)return;
+          const c=photo.crop||{x:0,y:0,w:1,h:1},cv=document.createElement('canvas');
+          cv.width=Math.max(1,Math.round(im.width*c.w));cv.height=Math.max(1,Math.round(im.height*c.h));
+          cv.getContext('2d').drawImage(im,im.width*c.x,im.height*c.y,im.width*c.w,im.height*c.h,0,0,cv.width,cv.height);
+          root.querySelector('#feedbackPhotoDownload').href=cv.toDataURL('image/jpeg',.85);attachment.hidden=false;
+          // A separate deliberate email action lets the user save/inspect the image first.
+          const link=document.createElement('a');link.className='btn secondary';link.textContent='Open feedback email';link.href=href;
+          const old=attachment.querySelector('a[data-feedback-mail]');if(old)old.remove();link.dataset.feedbackMail='1';attachment.appendChild(link);
+        }catch(e){toast('Could not prepare the photo. Uncheck photo sharing to send corrections only.');}
+      }else if(EMBED)BB.textSheet('scanner-feedback.txt',body);else window.location.href=href;
+    });
+  }
   btn.addEventListener('click', () => {
     const res = status(Scan.check(D));
     if (!res.ok) { toast(res.msg); return; }
@@ -603,6 +631,7 @@ async function autoScan() {
     photo.note = 'Select only your own row, or confirm that your row fills the photo.';
     photo.cropping = true; RENDER.photo(); return;
   }
+  if(window.BBUsage)BBUsage.record('scan_attempt');
   const t0 = Date.now();
   const cropNow = () => (photo.crop ? Object.assign({}, photo.crop) : null);
   const size = async () => { try { const im = await loadImage(photo.img); return { w: im.width, h: im.height, crop: cropNow() }; } catch (e) { return { crop: cropNow() }; } };
@@ -667,6 +696,8 @@ async function autoScan() {
       return;
     }
     if (fallbackError) photo.scan.error = 'Secondary OCR failed: ' + fallbackError;
+    if(window.BBUsage)BBUsage.record('scan_review');
+    photo.scan.originalDraft = JSON.parse(JSON.stringify(r.draft));
     photo.draft = r.draft;
     photo.totals = r.totals.length === 10 ? r.totals : [];
     if (photo.rt && photo.rt.cum.every(v => v === '')) photo.rt = null;   // nothing typed yet: let the totals it read fill the boxes

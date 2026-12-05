@@ -57,6 +57,7 @@ function sparkline(games) {
     '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="4" fill="#E67E22"/></svg>';
 }
 
+function usageCard(){return window.BBUsage&&BBUsage.shouldPrompt()?'<section class="card mt12" aria-label="Optional usage statistics"><b>Help improve BowlBoard</b><p class="small muted">Share optional daily usage statistics, even without an account. No scores, names or photos. You can change this anytime in More. <a href="https://bowlboard.app/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p><div class="row"><button class="btn secondary small-btn grow" id="usageDecline">No thanks</button><button class="btn small-btn grow" id="usageAccept">Allow usage statistics</button></div></section>':'';}
 function homeShortcuts() {
   return '<div class="home-shortcuts" aria-label="Quick actions">' +
     '<button type="button" class="home-shortcut scan-shortcut" data-act="bowlMode" data-mode="photo">' + icon('camera') + '<span><b>Scan Scoreboard</b><small>Photograph the lane screen</small></span>' + icon('chevron') + '</button>' +
@@ -82,7 +83,7 @@ RENDER.home = function () {
       '<button class="btn" id="homeNew">' + icon('pin') + 'New Game</button>' +
       '<button class="btn secondary mt8" data-act="go" data-to="league">' + icon('pins') + 'I bowl in a league</button>' +
       (Sample.has(Store) ? '' : '<button class="link-btn mt8" id="homeSamples">Explore a sample season</button>') + '</div>' + homeShortcuts();
-    root.innerHTML = h;
+    root.innerHTML = h + usageCard();
     bind(null);
     return;
   }
@@ -152,11 +153,13 @@ RENDER.home = function () {
   if (Sample.has(Store)) {
     h += '<div class="notice sample-note"><b>Sample data.</b> These games and the demo league are examples so you can look around. <button class="link-btn" id="clearSamples">Clear sample data</button></div>';
   }
-  root.innerHTML = h;
+  root.innerHTML = h + usageCard();
   bind(latest);
 };
 
 function bind(latest) {
+  on('usageAccept','click',()=>{if(BBUsage.setAllowed(true)){BBUsage.record('app_open');RENDER.home();}else toast('Could not save your privacy choice');});
+  on('usageDecline','click',()=>{if(BBUsage.setAllowed(false))RENDER.home();else toast('Could not save your privacy choice');});
   on('homeNew', 'click', e => { e.stopPropagation(); BB.newGame(); });
   on('homeContinue', 'click', e => { e.stopPropagation(); BB.continueSeries(latest.games[latest.games.length - 1]); });
   on('homeSamples', 'click', () => { try { Sample.seed(Store, window.BBScore, LG, todayISO()); toast('Sample data loaded — clear it from Home anytime'); RENDER.home(); } catch (e) { toast('Couldn’t load sample data'); } });
