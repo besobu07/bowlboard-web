@@ -1,0 +1,17 @@
+name: Spatial anchor prototype tests
+on:
+  push:
+    branches: [development/scanner-reliability-phase-3]
+    paths: [tools/scan_layout_anchors.py, test/scan_layout_anchors_test.py, .github/workflows/scanner-spatial-anchor.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python test/scan_layout_anchors_test.py
