@@ -41,7 +41,7 @@ async function main(){
   const own=await fetch(API+'/rest/v1/bowlboard_sync_v2?select=user_id&user_id=eq.'+b.id,{headers:{apikey:anon,Authorization:'Bearer '+old}});if(own.ok)eq(await own.json(),[]);else ok([401,403].includes(own.status));
   const reinsertion=await fetch(API+'/rest/v1/bowlboard_sync_v2',{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+old,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({user_id:b.id,data:{games:[]},revision:1})});ok(!reinsertion.ok);
   // Consent UI and real anonymous PostgREST ingestion.
-  const guest=await page(true);const usageStatuses=[];guest.on('response',r=>{if(r.url().includes('/rest/v1/bowlboard_usage_daily'))usageStatuses.push(r.status());});
+  const guest=await page(true);const usageStatuses=[];guest.on('response',async r=>{if(r.url().includes('/rest/v1/bowlboard_usage_daily')){usageStatuses.push(r.status());if(!r.ok()){try{const e=await r.json();usageStatuses.push(String(e.code||'unknown'));}catch{}}}});
   await guest.waitForSelector('#usageDecline');
   const readUsage=async()=>{const res=await fetch(API+'/rest/v1/bowlboard_usage_daily?select=*',{headers:{apikey:service,Authorization:'Bearer '+service}});ok(res.ok);return res.json();};
   eq((await readUsage()).length,0);
