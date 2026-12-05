@@ -495,6 +495,7 @@ function bindReview(root, su) {
       if (checkedBox) checkedBox.checked = false;
       if (mismatchBox) mismatchBox.checked = false;
       reviewedSignature = signature;
+      const prepared=root.querySelector('#feedbackAttachment');if(prepared){prepared.hidden=true;prepared.querySelectorAll('a').forEach(a=>a.removeAttribute('href'));}
     }
     last = r;
     let ok = r.ok && r.complete, msg;
@@ -514,12 +515,13 @@ function bindReview(root, su) {
     return { ok: ok && !gated, msg: gated ? (mismatch ? 'Confirm every frame and acknowledge the detected score difference.' : 'Tick the box once you’ve checked every frame.') : msg };
   };
   const ed = frameEditor(root.querySelector('#phEditor'), D, { prefix: 'ph', status });
-  on('phChecked', 'change', e => { photo.checked = e.target.checked; status(last || Scan.check(D)); });
-  on('phMismatch', 'change', () => status(last || Scan.check(D)));
+  on('phChecked', 'change', e => { photo.checked = e.target.checked; if(!photo.checked)clearPrepared();status(last || Scan.check(D)); });
+  on('phMismatch', 'change', () => {clearPrepared();status(last || Scan.check(D));});
+  function clearPrepared(){const prepared=root.querySelector('#feedbackAttachment');if(prepared){prepared.hidden=true;prepared.querySelectorAll('a').forEach(a=>a.removeAttribute('href'));}}
   const consent=root.querySelector('#scanFeedbackConsent'), photoConsent=root.querySelector('#scanPhotoConsent'), extra=root.querySelector('#scanFeedbackExtra'), attachment=root.querySelector('#feedbackAttachment');
   if(consent){
-    consent.addEventListener('change',()=>{extra.hidden=!consent.checked;if(!consent.checked){photoConsent.checked=false;attachment.hidden=true;root.querySelector('#feedbackPhotoDownload').removeAttribute('href');}status(Scan.check(D));});
-    photoConsent.addEventListener('change',()=>{attachment.hidden=true;root.querySelector('#feedbackPhotoDownload').removeAttribute('href');});
+    consent.addEventListener('change',()=>{extra.hidden=!consent.checked;if(!consent.checked){photoConsent.checked=false;clearPrepared();}status(Scan.check(D));});
+    photoConsent.addEventListener('change',clearPrepared);
     on('prepareFeedback','click',async()=>{
       if(!consent.checked||!status(Scan.check(D)).ok)return;
       const sc=photo.scan,original=sc.originalDraft,corrected=JSON.parse(JSON.stringify(D)),withPhoto=photoConsent.checked;
@@ -527,7 +529,7 @@ function bindReview(root, su) {
       const href='mailto:hello@bowlboard.app?subject='+encodeURIComponent('BowlBoard scanner feedback')+'&body='+encodeURIComponent(body);
       if(withPhoto){
         try{
-          const im=await loadImage(photo.img);if(photo.scan!==sc||!consent.checked||!photoConsent.checked||JSON.stringify(D)!==JSON.stringify(corrected)||!status(Scan.check(D)).ok)return;
+          const im=await loadImage(photo.img);if(!root.contains(consent)||photo.scan!==sc||!consent.checked||!photoConsent.checked||JSON.stringify(D)!==JSON.stringify(corrected)||!status(Scan.check(D)).ok)return;
           const c=photo.crop||{x:0,y:0,w:1,h:1},cv=document.createElement('canvas');
           cv.width=Math.max(1,Math.round(im.width*c.w));cv.height=Math.max(1,Math.round(im.height*c.h));
           cv.getContext('2d').drawImage(im,im.width*c.x,im.height*c.y,im.width*c.w,im.height*c.h,0,0,cv.width,cv.height);

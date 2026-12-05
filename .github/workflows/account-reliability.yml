@@ -2,6 +2,7 @@ name: Account reliability staging verification
 on:
   push:
     branches: [development/account-reliability-phase-1]
+    paths-ignore: [sw.js]
 permissions:
   contents: write
 jobs:
