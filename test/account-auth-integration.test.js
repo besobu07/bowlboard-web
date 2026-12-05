@@ -41,7 +41,7 @@ async function main(){
   const own=await fetch(API+'/rest/v1/bowlboard_sync_v2?select=user_id&user_id=eq.'+b.id,{headers:{apikey:anon,Authorization:'Bearer '+old}});if(own.ok)eq(await own.json(),[]);else ok([401,403].includes(own.status));
   const reinsertion=await fetch(API+'/rest/v1/bowlboard_sync_v2',{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+old,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({user_id:b.id,data:{games:[]},revision:1})});ok(!reinsertion.ok);
   // Consent UI and real anonymous PostgREST ingestion.
-  const guest=await page(true);
+  const guest=await page(true);const usageStatuses=[];guest.on('response',r=>{if(r.url().includes('/rest/v1/bowlboard_usage_daily'))usageStatuses.push(r.status());});
   await guest.waitForSelector('#usageDecline');
   const readUsage=async()=>{const res=await fetch(API+'/rest/v1/bowlboard_usage_daily?select=*',{headers:{apikey:service,Authorization:'Bearer '+service}});ok(res.ok);return res.json();};
   eq((await readUsage()).length,0);
@@ -50,7 +50,7 @@ async function main(){
   await guest.click('[data-nav="more"]');await guest.check('#usageConsent');await guest.waitForFunction(()=>BBUsage.allowed());
   // Wait for the real network write and daily deduplication.
   let rows=[];for(let i=0;i<30;i++){rows=await readUsage();if(rows.length)break;await new Promise(r=>setTimeout(r,200));}
-  eq(rows.length,1);eq(rows[0].event_kind,'app_open');eq(rows[0].account_mode,'guest');eq(rows[0].campaign,'reddit');
+  assert.equal(rows.length,1,'Expected one guest signal; HTTP statuses '+usageStatuses.join(','));n++;eq(rows[0].event_kind,'app_open');eq(rows[0].account_mode,'guest');eq(rows[0].campaign,'reddit');
   const receipt=await guest.evaluate(()=>BBUsage.receipts()[0]);eq(rows[0].deletion_hash,crypto.createHash('sha256').update(receipt).digest('hex'));
   eq(await guest.evaluate(()=>BBUsage.record('app_open')),false);
   eq(await guest.evaluate(()=>BBUsage.record('game_logged')),true);eq((await readUsage()).length,2);
@@ -59,4 +59,4 @@ async function main(){
   console.log(n+' real local Supabase/browser assertions passed, including guest consent and ingestion');
  }finally{await browser.close();server.close();await admin('DELETE','users/'+a.id).catch(()=>{});await admin('DELETE','users/'+b.id).catch(()=>{});}
 }
-main().catch(e=>{console.error(e.message);process.exitCode=1;server.close();});
+main().catch(e=>{console.error(e.stack||e.message);process.exitCode=1;server.close();});

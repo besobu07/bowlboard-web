@@ -24,7 +24,10 @@ async function record(kind){
  pending.add(token);
  try{
   const hash=await digest(x.receipt);const current=read();if(!current||current.id!==x.id||current.receipt!==x.receipt)return false;
-  const r=await global.fetch(api.url.replace(/\/$/,'')+'/rest/v1/bowlboard_usage_daily',{method:'POST',headers:{apikey:api.anonKey,'Content-Type':'application/json',Prefer:'return=minimal'},credentials:'omit',referrerPolicy:'no-referrer',body:JSON.stringify({browser_id:x.id,event_kind:kind,account_mode:account,campaign:x.source,app_version:version,consent_version:1,deletion_hash:hash})});
+  const headers={apikey:api.anonKey,'Content-Type':'application/json',Prefer:'return=minimal'};
+  // Legacy local anon keys are JWTs; supply only that public anon JWT, never the user's session.
+  if(/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(api.anonKey))headers.Authorization='Bearer '+api.anonKey;
+  const r=await global.fetch(api.url.replace(/\/$/,'')+'/rest/v1/bowlboard_usage_daily',{method:'POST',headers,credentials:'omit',referrerPolicy:'no-referrer',body:JSON.stringify({browser_id:x.id,event_kind:kind,account_mode:account,campaign:x.source,app_version:version,consent_version:1,deletion_hash:hash})});
   if(!r.ok&&r.status!==409)return false;
   const latest=read();if(latest&&latest.id===x.id){if(latest.day!==d){latest.day=d;latest.sent=[];}latest.sent=Array.from(new Set([...(Array.isArray(latest.sent)?latest.sent:[]),k]));write(latest);}
   return true;

@@ -16,5 +16,6 @@ function harness(enabled=true){
  eq(h.api.setAllowed(false),true);eq(h.api.allowed(),false);eq(await h.api.record('scan_review'),false);eq(h.storage.size,2);eq(h.api.shouldPrompt(),false);eq(h.api.receipts().length,1);eq(h.calls.length,3);
  h=harness();h.w.location.href='https://example.invalid/?utm_source=private-name';h.api.setAllowed(true);await h.api.record('app_open');eq(JSON.parse(h.calls[0].body).campaign,'other');
  h=harness();h.api.setAllowed(true);h.w.fetch=async()=>({ok:false,status:403});eq(await h.api.record('app_open'),false);h.w.fetch=async()=>({ok:false,status:409});eq(await h.api.record('app_open'),true);eq(await h.api.record('app_open'),false);
+ h=harness();h.w.BB_SUPABASE.anonKey='eyJpublic.payload.signature';h.api.setAllowed(true);eq(await h.api.record('app_open'),true);eq(h.calls[0].headers.Authorization,'Bearer eyJpublic.payload.signature');
  console.log(n+' usage privacy assertions passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
