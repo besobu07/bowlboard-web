@@ -1,0 +1,17 @@
+name: Hosted analytics smoke gate
+on:
+  push:
+    branches: [development/account-reliability-phase-1]
+    paths: [test/usage-hosted-smoke.test.js, .github/workflows/usage-hosted-smoke.yml]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node test/usage-hosted-smoke.test.js

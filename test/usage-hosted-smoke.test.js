@@ -1,0 +1,7 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
+const sandbox={window:{}};vm.runInNewContext(fs.readFileSync('js/config.js','utf8'),sandbox);const cfg=sandbox.window.BB_SUPABASE;
+assert.equal(cfg.url,'https://biaxarppmtfioexjlafp.supabase.co');assert.ok(cfg.anonKey.startsWith('sb_publishable_'));
+const url=cfg.url+'/rest/v1/bowlboard_usage_daily',headers={apikey:cfg.anonKey,'Content-Type':'application/json',Prefer:'return=minimal'};
+const payload={browser_id:'972f42a3-e89f-4e79-bdeb-416380121e21',event_kind:'app_open',account_mode:'guest',campaign:'direct',app_version:'1.3.1',consent_version:1,deletion_hash:crypto.createHash('sha256').update('bowlboard-hosted-release-test-20261205').digest('hex')};
+async function request(method,body){return fetch(url,{method,headers,...(body?{body:JSON.stringify(body)}:{})});}
+(async()=>{const first=await request('POST',payload);if(first.status!==201)throw Error('Hosted insert HTTP '+first.status+' '+(await first.json()).code);const dupe=await request('POST',payload);assert.equal(dupe.status,409);const bad=await request('POST',{...payload,event_kind:'scan_attempt',app_version:'1x3x1'});assert.equal(bad.status,400);const read=await request('GET');assert.ok(!read.ok);console.log('4 hosted public-key API assertions passed; fixture 972f42a3-e89f-4e79-bdeb-416380121e21');})().catch(e=>{console.error(e.message);process.exitCode=1;});
