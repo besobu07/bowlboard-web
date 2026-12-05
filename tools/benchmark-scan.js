@@ -9,6 +9,14 @@ const cli = process.argv.slice(2);
 function arg(name) { const i=cli.indexOf(name); if(i<0)return null; if(!cli[i+1])throw Error('Missing value for '+name); return cli[i+1]; }
 const manifestPath=arg('--manifest'), outPath=arg('--out');
 const synthetic=!manifestPath;
+const browserOCR=cli.includes('--browser-ocr');
+const modelPath=arg('--model');
+const candidate=modelPath?JSON.parse(fs.readFileSync(modelPath,'utf8')):null;
+if(candidate){
+  assert.deepEqual([candidate.gw,candidate.gh,candidate.nin,candidate.nh,candidate.classes],[12,18,218,96,'0123456789X/-F?']);
+  for(const [k,n] of [['w1',218*96],['b1',96],['w2',96*15],['b2',15]])assert.ok(Array.isArray(candidate[k])&&candidate[k].length===n&&candidate[k].every(Number.isFinite),'Invalid candidate '+k);
+}
+if(browserOCR&&manifestPath)throw Error('Browser network mode is restricted to synthetic fixtures; private photos stay offline.');
 const manifest=JSON.parse(fs.readFileSync(manifestPath || path.join(root,'test/fixtures/scan-benchmark.json'),'utf8'));
 const fixtureRoot=manifestPath ? path.dirname(path.resolve(manifestPath)) : root;
 const fixtures=manifest.fixtures;
@@ -85,6 +93,7 @@ function summarize(rows){
  const percentile=p=>latency.length?latency[Math.ceil(p*latency.length)-1]:null;
  return {cases:rows.length,readable:n,exactScorePct:ratio(sum(eligible,'scoreCorrect'),n),exactFramePct:ratio(sum(eligible,'correctFrames'),n*10),exactGamePct:ratio(sum(eligible,'gameCorrect'),n),greenPrecisionPct:ratio(sum(eligible,'greenCorrect'),sum(eligible,'green')),greenFrames:sum(eligible,'green'),rejectedReadable:eligible.filter(r=>!r.complete).length,unsafeCompleteUnreadable:rows.filter(r=>r.unreadable&&r.complete).length,meanFramesToCorrect:n?+(10-sum(eligible,'correctFrames')/n).toFixed(2):null,medianMs:percentile(.5),p95Ms:percentile(.95)};
 }
+const sumPasses=rows=>rows.reduce((n,r)=>n+(r.ocrPasses||0),0);
 async function run(){
  let browser; const rows=[];
  try{
@@ -92,10 +101,21 @@ async function run(){
   const base='http://127.0.0.1:'+server.address().port+'/';
   browser=await chromium.launch();
   const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
-  await ctx.route('**/*',route=>route.request().url().startsWith(base)?route.continue():route.abort());
+  await ctx.route('**/*',route=>{
+    const req=route.request(),url=req.url();
+    if(req.method()!=='GET')return route.abort();
+    if(url.startsWith(base)){
+      if(candidate&&new URL(url).pathname.endsWith('/js/glyph-model.js'))return route.fulfill({contentType:'application/javascript',body:'window.BBGlyphModel='+JSON.stringify(candidate)+';'});
+      return route.continue();
+    }
+    const u=new URL(url);
+    if(browserOCR&&u.protocol==='https:'&&((u.hostname==='cdn.jsdelivr.net'&&/^\/npm\/(?:tesseract\.js(?:-core)?@|@tesseract\.js-data\/)/.test(u.pathname))||(u.hostname==='tessdata.projectnaptha.com'&&/\/eng\.traineddata(?:\.gz)?$/.test(u.pathname))))return route.continue();
+    return route.abort();
+  });
   const page=await ctx.newPage(); const errors=[];page.on('pageerror',e=>errors.push(e.message));
   for(const f of fixtures){
    await page.goto(base);await page.waitForSelector('.tabbar');
+   if(browserOCR)await page.waitForFunction(()=>typeof Tesseract!=='undefined'&&!!Tesseract.createWorker,{},{timeout:20000});
    await page.click('#homeNew');await page.click('.mode-card[data-mode="photo"]');await page.click('#ngStart');
    let bytes,name,mime;
    if(f.image){
@@ -116,10 +136,10 @@ async function run(){
      await page.evaluate(c=>{BBPhoto.crop=c;BBPhoto.cropping=false;BB.RENDER.photo();},f.crop);
    }else await page.click('#confirmWhole');
    const started=Date.now();await page.click('#scanBtn');
-   await page.waitForFunction(()=>!BBPhoto.scanning && !!BBPhoto.scan,{},{timeout:30000});
+   await page.waitForFunction(()=>!BBPhoto.scanning && !!BBPhoto.scan,{},{timeout:browserOCR?120000:30000});
    const result=await page.evaluate(()=>{
     const p=BBPhoto,d=p.draft,c=d?BBScan.check(d):null;
-    return {balls:d?d.balls:null,fouls:d?d.fouls:null,flags:d?d.flags:[],complete:!!(c&&c.ok&&c.complete),total:c&&c.ok&&c.complete?c.total:null,proc:!!p.proc,frameAware:p.scan&&p.scan.detail&&p.scan.detail.frameAware||null,scanError:p.scan&&p.scan.error||null,saveDisabled:!document.querySelector('#savePhotoBtn')||document.querySelector('#savePhotoBtn').disabled};
+    return {balls:d?d.balls:null,fouls:d?d.fouls:null,flags:d?d.flags:[],complete:!!(c&&c.ok&&c.complete),total:c&&c.ok&&c.complete?c.total:null,proc:!!p.proc,frameAware:p.scan&&p.scan.detail&&p.scan.detail.frameAware||null,ocrPasses:(p.scan&&p.scan.passes||[]).filter(x=>x.label&&x.label!=='glyph reader').length,scanError:p.scan&&p.scan.error||null,saveDisabled:!document.querySelector('#savePhotoBtn')||document.querySelector('#savePhotoBtn').disabled};
    });
    const ms=Date.now()-started;
    assert.ok(result.proc,'Preprocessing must produce a mask: '+f.id);
@@ -128,12 +148,13 @@ async function run(){
    if(f.id==='blank')assert.ok(!result.complete,'Blank image must not produce a complete game');
    const t=f.marks?truth(f.marks):null;
    const correct=Array.from({length:10},(_,i)=>!!(t&&result.balls&&JSON.stringify(result.balls[i])===JSON.stringify(t.frames[i].balls)&&JSON.stringify(result.fouls[i])===JSON.stringify(t.frames[i].fouls)));
-   const row={id:f.id,condition:f.condition,frameAware:result.frameAware,unreadable:!!f.unreadable,complete:result.complete,expectedScore:t?t.total:null,actualScore:result.total,scoreCorrect:!!(t&&result.complete&&result.total===t.total),correctFrames:correct.filter(Boolean).length,gameCorrect:result.complete&&correct.every(Boolean),green:result.flags.filter(x=>x==='good').length,greenCorrect:result.flags.filter((x,i)=>x==='good'&&correct[i]).length,ms};
+   const row={id:f.id,condition:f.condition,frameAware:result.frameAware,ocrPasses:result.ocrPasses,unreadable:!!f.unreadable,complete:result.complete,expectedScore:t?t.total:null,actualScore:result.total,scoreCorrect:!!(t&&result.complete&&result.total===t.total),correctFrames:correct.filter(Boolean).length,gameCorrect:result.complete&&correct.every(Boolean),green:result.flags.filter(x=>x==='good').length,greenCorrect:result.flags.filter((x,i)=>x==='good'&&correct[i]).length,ms};
    rows.push(row);console.log('CASE '+JSON.stringify(row));
   }
   assert.deepEqual(errors,[],'Browser page errors');
+  if(browserOCR)assert.ok(rows.some(r=>r.ocrPasses>0),'No Tesseract.js recognition pass executed');
   const groups=Object.fromEntries([...new Set(rows.map(r=>r.condition))].map(k=>[k,summarize(rows.filter(r=>r.condition===k))]));
-  const report={version:1,dataset:synthetic?'synthetic':'real-local',engine:'offline glyph-only; actual upload to review',browser:browser.version(),summary:summarize(rows),groups,rows};
+  const report={version:1,dataset:synthetic?'synthetic':'real-local',engine:browserOCR?'browser Tesseract.js + glyph reader; actual upload to review':'offline glyph-only; actual upload to review',model:candidate?'experimental override':'repository model',ocrPasses:sumPasses(rows),browser:browser.version(),summary:summarize(rows),groups,rows};
   console.log('BENCHMARK '+JSON.stringify(report));
   if(outPath){fs.mkdirSync(path.dirname(path.resolve(outPath)),{recursive:true});fs.writeFileSync(outPath,JSON.stringify(report,null,2)+'\n');}
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

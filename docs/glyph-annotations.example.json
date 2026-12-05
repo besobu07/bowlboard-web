@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "annotations": [
+    {
+      "id": "example-001",
+      "photo": "example.jpg",
+      "frame": 1,
+      "ball": 1,
+      "label": "8",
+      "box": [
+        12,
+        20,
+        36,
+        58
+      ],
+      "polarity": "dark",
+      "split": true
+    }
+  ]
+}
