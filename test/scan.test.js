@@ -138,5 +138,46 @@ const ocr = words => ({ lines: [{ words: words.map(w => ({ text: w.map(s => s[0]
  eq(T.read(T.combinePasses([[row,totals],[row,totals]]).lines).competingRows,false,'independent passes are not competing players');
  eq(T.read(T.combinePasses([[row],[totals]]).lines).totals,[],'totals cannot be borrowed across OCR passes');
 }
+// Beta candidate: physical frame positioning, without replacing complete games.
+{
+ const row=[];
+ const put=(ch,x,y,w=16,h=40)=>row.push({ch,p:.99,x0:x,y0:y,x1:x+w,y1:y+h});
+ for(let i=0;i<10;i++){
+  const center=50+i*100+(i===9?20:0),txt=String((i+1)*30);
+  [...txt].forEach((ch,j)=>put(ch,center-txt.length*10+j*20,110));
+  if(i!==3)for(let j=0;j<(i===9?3:1);j++)put('X',i===9?center-10+(j-1)*21:center-8,45);
+ }
+ const sp=T.anchorPositioned(row,1050,180);
+ eq(!!sp,true,'score anchor layout found');
+ eq(sp.totals,[30,60,90,120,150,180,210,240,270,300],'score groups positioned');
+ eq(sp.draft.balls[3],[],'missing mark stays missing');
+ eq(sp.draft.balls[4],[10],'later strike remains positioned');
+ eq(sp.draft.balls[9],[10,10,10],'wider tenth frame');
+ const d=T.emptyDraft();[0,1,2].forEach(i=>{d.balls[i]=[10];d.fouls[i]=[false];d.flags[i]='good';});
+ const seq={draft:d,totals:sp.totals,confirmed:false,mostly:false,competingRows:false,detail:{}};
+ const chosen=T.chooseAnchor(seq,sp);
+ eq(chosen.detail.spatialPreview,true,'well anchored partial preview selected');
+ eq(chosen.draft.flags.includes('good'),false,'spatial preview not marked green');
+ eq(!!(T.check(chosen.draft).ok&&T.check(chosen.draft).complete),false,'preview remains incomplete');
+ eq(T.chooseAnchor({...seq,competingRows:true},sp).detail.spatialPreview,undefined,'competing player wins over preview');
+ eq(T.chooseAnchor({...seq,totals:[]},sp).detail.spatialPreview,undefined,'requires cumulative corroboration');
+ eq(T.chooseAnchor({...seq,confirmed:true},sp).detail.spatialPreview,undefined,'confirmed sequence unchanged');
+ const full=T.readText('X X X X X X X X X X X X');
+ eq(T.chooseAnchor(full,sp).draft.balls,full.draft.balls,'complete sequence unchanged');
+ const all=T.emptyDraft();for(let i=0;i<10;i++){all.balls[i]=i===9?[10,10,10]:[10];all.fouls[i]=all.balls[i].map(()=>false);}
+ eq(T.chooseAnchor(seq,{draft:all,totals:sp.totals}).detail.spatialPreview,undefined,'spatial alone cannot complete a game');
+ eq(T.anchorPositioned([],1050,180),null,'blank input has no layout');
+}
+// Known contradictory 103-point draft; detected score 133.
+{
+ const row='X X 065 X 1 045 X 2 - X 6 2';
+ const totals='30 56 74 82 94 96 103 115 117 133';
+ const r=T.read([{text:row,confs:[100,null,100,null,75,99,87,null,95,null,100,null,85,100,94,null,96,null,100,null,60,null,97,null,99,null,100]},{text:totals}]);
+ eq(T.check(r.draft).total,103,'contradictory draft reproduced');
+ eq(r.detail.scoreConflict,true,'detected score contradiction flagged');
+ eq(r.draft.flags.includes('good'),false,'contradictory draft cannot show green');
+ eq([r.confirmed,r.mostly],[false,false],'contradiction cannot short circuit OCR fallback');
+ eq(r.totals[9],133,'detected score retained for review');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

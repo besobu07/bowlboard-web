@@ -284,9 +284,56 @@
       if (fit && fit.unique && fit.cost <= FIT_MAX && draft.balls.some(b => b.some(v => v !== '' && v != null))) { draft = fit.draft; fitted = true; }
     }
     const changed = fitted ? draft.balls.map((b, i) => (JSON.stringify(b) === JSON.stringify(ballsRead[i]) ? -1 : i)).filter(i => i >= 0) : [];
-    return { draft, totals: p.totals, fitted, confirmed, mostly, agree, competingRows: p.competingRows, marks: p.syms.length,
-      detail: { kinds: p.kinds, chosen: p.chosen, marksRead, changed, cost: fit ? fit.cost : null, unique: fit ? fit.unique : null, fitRejected: !!fit && !fitted } };
+    return scoreConflict({ draft, totals: p.totals, fitted, confirmed, mostly, agree, competingRows: p.competingRows, marks: p.syms.length,
+      detail: { kinds: p.kinds, chosen: p.chosen, marksRead, changed, cost: fit ? fit.cost : null, unique: fit ? fit.unique : null, fitRejected: !!fit && !fitted } });
   }
+
+  // Score anchors: position review-only partial frames using ten score groups.
+  // This uses glyph locations, not reference scores. Never replace a complete game,
+  // override competing-player warnings or upgrade confidence.
+  const med=a=>{const b=a.slice().sort((x,y)=>x-y),n=b.length;return n?(b[(n-1)>>1]+b[n>>1])/2:0;};
+  function anchorLayout(raw,W,H){
+    if(!Array.isArray(raw)||raw.length>180||W<100||H<20)return null;
+    const gs=raw.map((g,k)=>({k,x:g.x0,X:g.x1,y:g.y0,Y:g.y1,cx:(g.x0+g.x1)/2,cy:(g.y0+g.y1)/2,w:g.x1-g.x0,h:g.y1-g.y0,ch:g.ch,p:g.p})).filter(g=>g.w>0&&g.h>0&&Number.isFinite(g.p));
+    const ds=gs.filter(g=>/^[0-9]$/.test(g.ch)&&g.p>=.55&&g.h>=H*.12&&g.w<W*.08);if(ds.length<10||ds.length>100)return null;
+    let best=null;const seen=new Set();
+    for(let i=0;i<ds.length;i++)for(let j=i+1;j<ds.length;j++){
+      const a=ds[i],b=ds[j],dx=b.cx-a.cx;if(Math.abs(dx)<W*.4||a.h/b.h<=.7||a.h/b.h>=1.4)continue;
+      let slope=(b.cy-a.cy)/dx;if(Math.abs(slope)>.2)continue;let z=a.cy-slope*a.cx,hh=(a.h+b.h)/2;
+      const band=ds.filter(g=>Math.abs(g.cy-slope*g.cx-z)<hh*.27&&g.h/hh>.65&&g.h/hh<1.45);const key=band.map(g=>g.k).join(',');if(seen.has(key)||band.length<10)continue;seen.add(key);band.sort((a,b)=>a.x-b.x);
+      const mw=med(band.map(g=>g.w)),groups=[];for(const g of band){const last=groups[groups.length-1];if(!last||g.x-last[last.length-1].X>mw*.65)groups.push([g]);else last.push(g);}
+      if(groups.length!==10||groups.some(g=>g.length>3))continue;const totals=groups.map(g=>Number(g.map(v=>v.ch).join('')));if(totals.some(v=>v>300))continue;
+      const centers=groups.map(g=>(g[0].x+g[g.length-1].X)/2),steps=[];for(let i=0;i<9;i++)for(let j=i+1;j<9;j++)steps.push((centers[j]-centers[i])/(j-i));
+      const step=med(steps);if(step<=W*.065||step>=W*.125)continue;const origin=med(centers.slice(0,9).map((v,i)=>v-i*step));const errors=centers.slice(0,9).map((v,i)=>Math.abs(v-origin-i*step)/step),ratio=(centers[9]-centers[8])/step;
+      if(Math.max(...errors)>.25||ratio<=.55||ratio>=1.7)continue;const first=origin-step/2,last=centers[9]+(centers[9]-centers[8])/2;if(first<-W*.12||last>W*1.14||last-first<W*.78||med(band.map(g=>g.cy))<H*.4)continue;
+      hh=med(band.map(g=>g.h));const sl=band.filter(g=>Math.abs(g.cx-band[0].cx)>W*.35).map(g=>(g.cy-band[0].cy)/(g.cx-band[0].cx));if(!sl.length)continue;slope=med(sl);z=med(band.map(g=>g.cy-slope*g.cx));
+      const ms=gs.filter(g=>g.p>=.65&&g.ch!=='?'&&z+slope*g.cx-g.cy>.44*hh&&z+slope*g.cx-g.cy<2.1*hh&&g.h>=hh*.12&&g.h<=hh*1.5&&g.w<step*.95);if(ms.length<6)continue;
+      const deltas=totals.filter((v,i)=>v-(i?totals[i-1]:0)>=0&&v-(i?totals[i-1]:0)<=30).length;
+      const rank=deltas*2-errors.reduce((s,v)=>s+v,0)*2+band.reduce((s,g)=>s+g.p,0)/band.length+ms.length*.025;
+      if(!best||rank>best.rank)best={rank,edges:Array.from({length:10},(_,i)=>origin+(i-.5)*step).concat(last),totals,ms,hh,step,slope,z};
+    }
+    return best;
+  }
+  function anchorPositioned(raw,W,H){
+    const L=anchorLayout(raw,W,H);if(!L)return null;const cells=Array.from({length:10},()=>[]);for(const g of L.ms){const i=L.edges.findIndex((v,j)=>j<10&&g.cx>=v&&g.cx<L.edges[j+1]);if(i>=0)cells[i].push(g);}
+    const d=emptyDraft();for(let i=0;i<10;i++){const tall=cells[i].filter(g=>g.h>L.hh*.48),keep=cells[i].filter(g=>g.h>L.hh*.48||g.ch==='-'&&!tall.some(b=>Math.abs(g.cx-b.cx)<b.w*.8));const m=keep.sort((a,b)=>a.cx-b.cx).map(g=>g.ch).join('');if(!/^[1-9XF/-]{1,3}$/.test(m))continue;const trial=emptyDraft();let ok=true;for(let j=0;j<m.length;j++){if(!enter(trial,i,j,m[j]).ok){ok=false;break;}}if(ok&&frameDone(trial.balls[i],i)&&marks(trial,i).join('')===m){d.balls[i]=trial.balls[i];d.fouls[i]=trial.fouls[i];d.flags[i]='low';}}
+    return {draft:d,totals:L.totals,edges:L.edges};
+  }
+  function chooseAnchor(seq,spatial){
+    if(!spatial||seq.competingRows||seq.confirmed||seq.mostly)return seq;const c=check(seq.draft);if(c.ok&&c.complete)return seq;
+    const readMarks=d=>d.balls.map((b,i)=>frameDone(b,i)&&b.every(v=>v!==''&&v!=null)?marks(d,i).join(''):'');const a=readMarks(seq.draft),b=readMarks(spatial.draft),n=b.filter(Boolean).length,anchors=b.filter((v,i)=>v&&v===a[i]).length,matching=seq.totals.length===10?spatial.totals.filter((v,i)=>v===seq.totals[i]).length:0;
+    if(n<5||n<=a.filter(Boolean).length||matching<8||anchors<3)return seq;
+    const sc=check(spatial.draft);if(sc.ok&&sc.complete)return seq;
+    return {...seq,draft:spatial.draft,confirmed:false,mostly:false,fitted:false,detail:{...seq.detail,spatialPreview:true,anchors,matching}};
+  }
+  // A conflicting detected final score never looks green, even if the draft is legal.
+  function scoreConflict(result){
+    if(result.totals.length!==10)return result;
+    const c=check(result.draft);
+    if(!(c.ok&&c.complete&&c.total!==result.totals[9]))return result;
+    return {...result,confirmed:false,mostly:false,draft:{...result.draft,flags:result.draft.flags.map(f=>worse(f,'low'))},detail:{...result.detail,scoreConflict:true}};
+  }
+
   const parseText = text => parseLines(String(text || '').split(/\r?\n/));
 
   /* ---------- rack state for one box ---------- */
@@ -496,7 +543,7 @@
     return L.join('\n');
   }
 
-  const Scan = { FIT_MAX, report, CONF_LOW, CONF_DROP, emptyDraft, fromFrames, linesFromOCR, combinePasses, tokens, classify, repairTotals, parseLines, parseText, fitToTotals, read, readText: text => read(String(text || '').split(/\r?\n/)), rackInfo, frameDone, draftFromSyms, check, keysFor, enter, nextBox, strike, clearFrame, erase, marks };
+  const Scan = { anchorLayout, anchorPositioned, chooseAnchor, FIT_MAX, report, CONF_LOW, CONF_DROP, emptyDraft, fromFrames, linesFromOCR, combinePasses, tokens, classify, repairTotals, parseLines, parseText, fitToTotals, read, readText: text => read(String(text || '').split(/\r?\n/)), rackInfo, frameDone, draftFromSyms, check, keysFor, enter, nextBox, strike, clearFrame, erase, marks };
   if (typeof module !== 'undefined' && module.exports) module.exports = Scan;
   else global.BBScan = Scan;
 })(typeof window !== 'undefined' ? window : globalThis);

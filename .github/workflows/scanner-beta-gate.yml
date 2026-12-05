@@ -1,0 +1,46 @@
+name: Scanner beta release gate
+on:
+  push:
+    branches: [release/scanner-beta-1]
+    paths-ignore: [sw.js]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: npm run stamp
+      - run: npm test
+      - run: npm run benchmark:scan -- --out benchmark-results/offline.json
+      - run: npm run benchmark:scan -- --browser-ocr --out benchmark-results/online.json
+      - name: Require synthetic accuracy and safety thresholds
+        run: |
+          node - <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs');
+          for(const [mode,min] of [['offline',97],['online',101]]) {
+            const r=JSON.parse(fs.readFileSync('benchmark-results/'+mode+'.json'));
+            const readable=r.rows.filter(x=>!x.unreadable);
+            assert.equal(readable.length,11);
+            assert.ok(readable.reduce((n,x)=>n+x.correctFrames,0)>=min,mode+' frame accuracy regression');
+            assert.ok(readable.filter(x=>x.gameCorrect).length>=8,mode+' exact-game regression');
+            assert.ok(!readable.some(x=>x.complete&&!x.gameCorrect),mode+' incorrect complete synthetic game');
+            assert.equal(r.summary.unsafeCompleteUnreadable,0);
+            if(mode==='online')assert.ok(r.ocrPasses>0);
+          }
+          NODE
+      - name: Commit only verified cache fingerprint to beta branch
+        run: |
+          test "$(git branch --show-current)" = "release/scanner-beta-1"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sw.js
+          git diff --cached --quiet && exit 0
+          git commit -m "Stamp tested scanner beta cache"
+          git push origin HEAD:refs/heads/release/scanner-beta-1
