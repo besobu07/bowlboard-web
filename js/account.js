@@ -36,7 +36,7 @@ function payload(){const st=store();st.flush();if(st.storageOK===false||st.recov
 function hasLocal(d){return ['games','leagues','centers','balls'].some(k=>Array.isArray(d[k])&&d[k].length)||!!(d.profile&&Object.values(d.profile).some(Boolean));}
 async function fetchCloud(){
  if(!client||!user)return null;const id=user.id,e=epoch;
- const r=await client.from('bowlboard_data').select('data,updated_at,revision').eq('user_id',id).maybeSingle();assertCurrent(id,e);if(r.error)throw r.error;
+ const r=await client.from('bowlboard_sync_v2').select('data,updated_at,revision').eq('user_id',id).maybeSingle();assertCurrent(id,e);if(r.error)throw r.error;
  if(!r.data)return null;const revision=Number(r.data.revision);if(!Number.isSafeInteger(revision)||revision<1||!store().migrate(copy(r.data.data)))throw Error('Invalid cloud record');
  return {data:r.data.data,updatedAt:r.data.updated_at,revision};
 }
@@ -52,8 +52,8 @@ async function pushCloud(){
  try{
   const data=payload(),g=generation,revision=knownRevision,now=new Date().toISOString();assertCurrent(id,e);assertOwner(id);
   let r;
-  if(revision==null)r=await client.from('bowlboard_data').insert({user_id:id,data,updated_at:now,revision:1}).select('revision,updated_at').single();
-  else r=await client.from('bowlboard_data').update({data,updated_at:now,revision:revision+1}).eq('user_id',id).eq('revision',revision).select('revision,updated_at').maybeSingle();
+  if(revision==null)r=await client.from('bowlboard_sync_v2').insert({user_id:id,data,updated_at:now,revision:1}).select('revision,updated_at').single();
+  else r=await client.from('bowlboard_sync_v2').update({data,updated_at:now,revision:revision+1}).eq('user_id',id).eq('revision',revision).select('revision,updated_at').maybeSingle();
   assertCurrent(id,e);
   if((r.error&&r.error.code==='23505')||(!r.error&&!r.data)){markConflict(null);throw Error('CLOUD_CONFLICT');}
   if(r.error)throw r.error;

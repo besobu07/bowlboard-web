@@ -12,6 +12,7 @@ const ASSETS = [
   './js/vendor/supabase-2.119.2.min.js',
   './js/config.js',
   './js/account.js',
+  './js/usage.js',
   './js/league.js',
   './js/xlsx.js',
   './js/games-import.js',

@@ -527,6 +527,7 @@ function bindReview(root, su) {
       const sc=photo.scan,original=sc.originalDraft,corrected=JSON.parse(JSON.stringify(D)),withPhoto=photoConsent.checked;
       const body=JSON.stringify({purpose:'Scanner improvement',consentVersion:1,version:BB.VERSION,original:original.balls.map((_,i)=>Scan.marks(original,i).join('')),corrected:corrected.balls.map((_,i)=>Scan.marks(corrected,i).join('')),flags:original.flags,detectedTotals:photo.totals.slice(),correctedTotal:Scan.check(corrected).total,photoRequested:withPhoto},null,1);
       const href='mailto:hello@bowlboard.app?subject='+encodeURIComponent('BowlBoard scanner feedback')+'&body='+encodeURIComponent(body);
+      if(window.BBUsage)BBUsage.record('feedback_prepared');
       if(withPhoto){
         try{
           const im=await loadImage(photo.img);if(!root.contains(consent)||photo.scan!==sc||!consent.checked||!photoConsent.checked||JSON.stringify(D)!==JSON.stringify(corrected)||!status(Scan.check(D)).ok)return;
@@ -630,6 +631,7 @@ async function autoScan() {
     photo.note = 'Select only your own row, or confirm that your row fills the photo.';
     photo.cropping = true; RENDER.photo(); return;
   }
+  if(window.BBUsage)BBUsage.record('scan_attempt');
   const t0 = Date.now();
   const cropNow = () => (photo.crop ? Object.assign({}, photo.crop) : null);
   const size = async () => { try { const im = await loadImage(photo.img); return { w: im.width, h: im.height, crop: cropNow() }; } catch (e) { return { crop: cropNow() }; } };
@@ -694,6 +696,7 @@ async function autoScan() {
       return;
     }
     if (fallbackError) photo.scan.error = 'Secondary OCR failed: ' + fallbackError;
+    if(window.BBUsage)BBUsage.record('scan_review');
     photo.scan.originalDraft = JSON.parse(JSON.stringify(r.draft));
     photo.draft = r.draft;
     photo.totals = r.totals.length === 10 ? r.totals : [];

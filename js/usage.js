@@ -1,0 +1,29 @@
+/* Consent-gated daily activity indicators; no game or account details. */
+(function(global){
+'use strict';
+const KEY='bowlboard.usage.v1',cfg=global.BB_USAGE||{},events=new Set(['app_open','game_logged','scan_attempt','scan_review','feedback_prepared']),sources=new Set(['direct','reddit','x','facebook','league','other']);
+const validId=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x);
+const pending=new Set();
+function read(){try{const x=JSON.parse(global.localStorage.getItem(KEY)||'null');return x&&x.allowed===true&&validId(x.id)&&sources.has(x.source)?x:null;}catch(e){return null;}}
+function write(x){try{global.localStorage.setItem(KEY,JSON.stringify(x));return true;}catch(e){return false;}}
+function campaign(){try{const v=new global.URL(global.location.href).searchParams.get('utm_source');return !v?'direct':sources.has(v.toLowerCase())?v.toLowerCase():'other';}catch(e){return 'direct';}}
+function enabled(){return cfg.enabled===true;}
+function allowed(){return !!read();}
+function setAllowed(yes){if(!yes){try{global.localStorage.removeItem(KEY);return !read();}catch(e){return false;}}if(!enabled())return false;if(read())return true;try{const id=global.crypto.randomUUID();return validId(id)&&write({allowed:true,id,source:campaign(),day:'',sent:[]})&&!!read();}catch(e){return false;}}
+function mode(){try{const a=global.BBAccount;return a?a.status().signedIn?'signed_in':'guest':'unknown';}catch(e){return 'unknown';}}
+async function record(kind){
+ if(!enabled()||!events.has(kind))return false;
+ const x=read(),api=global.BB_SUPABASE||{},version=String(cfg.version||'1.3.1');if(!x||!api.url||!api.anonKey||!/^\d+\.\d+\.\d+$/.test(version))return false;
+ if(global.navigator&&global.navigator.onLine===false)return false;
+ const d=new Date().toISOString().slice(0,10),account=mode(),k=kind+':'+account,token=x.id+':'+d+':'+k;
+ if((x.day===d&&Array.isArray(x.sent)&&x.sent.includes(k))||pending.has(token))return false;
+ pending.add(token);
+ try{
+  const r=await global.fetch(api.url.replace(/\/$/,'')+'/rest/v1/bowlboard_usage_daily',{method:'POST',headers:{apikey:api.anonKey,'Content-Type':'application/json',Prefer:'return=minimal'},credentials:'omit',referrerPolicy:'no-referrer',body:JSON.stringify({browser_id:x.id,event_kind:kind,account_mode:account,campaign:x.source,app_version:version,consent_version:1})});
+  if(!r.ok&&r.status!==409)return false;
+  const latest=read();if(latest&&latest.id===x.id){if(latest.day!==d){latest.day=d;latest.sent=[];}latest.sent=Array.from(new Set([...(Array.isArray(latest.sent)?latest.sent:[]),k]));write(latest);}
+  return true;
+ }catch(e){return false;}finally{pending.delete(token);}
+}
+global.BBUsage={enabled,allowed,setAllowed,record};
+})(typeof window!=='undefined'?window:globalThis);

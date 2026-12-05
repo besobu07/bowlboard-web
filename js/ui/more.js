@@ -133,7 +133,7 @@ RENDER.more = function () {
     item('user', 'Your name', prof.name ? esc(prof.name) : 'For the greeting on Home', 'id="setName"') +
     '<label class="list-item toggle-item"><span class="li-ic">' + icon('vibrate') + '</span><div class="grow"><div class="t">Vibrate on taps</div><div class="s">Pins, strikes and spares (phones that support it)</div></div>' +
     '<input type="checkbox" class="switch" id="setHaptics"' + (prof.haptics === false ? '' : ' checked') + '></label>' +
-    installItemHTML();
+    installItemHTML() + (window.BBUsage && BBUsage.enabled() ? '<label class="list-item toggle-item"><span class="li-ic">'+icon('shield')+'</span><div class="grow"><div class="t">Share optional usage statistics</div><div class="s">Daily activity only, no scores or account details. <a href="https://bowlboard.app/privacy.html" target="_blank" rel="noopener">Privacy policy</a></div></div><input type="checkbox" class="switch" id="usageConsent"'+(BBUsage.allowed()?' checked':'')+'></label>' : '');
   h += item('mail', 'Contact us', 'Questions, ideas or a problem? hello@bowlboard.app', 'id="contactUs"');
   h += '<div class="about"><img class="about-icon" src="app-icon.png" alt=""><img class="about-wordmark" src="wordmark.png" alt="BowlBoard"><p class="tagline">Built for Bowlers</p><p class="small muted">BowlBoard ' + VERSION + ' · <a href="https://bowlboard.app" target="_blank" rel="noopener">bowlboard.app</a> · your data stays on this device</p></div>';
   screenRoot().innerHTML = h;
@@ -154,6 +154,7 @@ RENDER.more = function () {
   }));
   on('setHaptics', 'change', e => { st.profile = Object.assign({}, st.profile, { haptics: e.target.checked }); Store.save(); if (e.target.checked) BB.haptic('tap'); });
   on('accountOpen', 'click', accountSheet);
+  on('usageConsent','change',e=>{const yes=e.target.checked;if(!BBUsage.setAllowed(yes)){e.target.checked=BBUsage.allowed();toast('Could not save your privacy choice');return;}if(yes)BBUsage.record('app_open');});
 };
 
 /* ---------- centers ---------- */

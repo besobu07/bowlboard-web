@@ -349,14 +349,14 @@
       g.id = g.id || uid();
       g.createdAt = g.createdAt || new Date().toISOString();
       if (!g.seriesId) { g.seriesId = g.id; g.gameNo = 1; }
-      state.games.unshift(g); syncLinks(); save(); return g;
+      state.games.unshift(g); syncLinks(); const saved=save(); if(saved&&!g.sample&&global.BBUsage)global.BBUsage.record('game_logged'); return g;
     },
     // Bring in a batch (an import from a file). They go to the back of the list so the game you
     // logged last stays first: New game starts from it (center, ball, how you were scoring).
     addGames(list) {
       list.forEach(g => { g.id = g.id || uid(); g.createdAt = g.createdAt || new Date().toISOString(); if (!g.seriesId) { g.seriesId = g.id; g.gameNo = 1; } });
       state.games.push.apply(state.games, list);
-      syncLinks(); save(); return list.length;
+      syncLinks(); const saved=save(); if(saved&&list.some(g=>!g.sample)&&global.BBUsage)global.BBUsage.record('game_logged'); return list.length;
     },
     // Take an import back: its games, and any centers it created that nothing else uses.
     undoImport(batch) {
