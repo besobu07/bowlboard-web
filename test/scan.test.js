@@ -164,5 +164,16 @@ const ocr = words => ({ lines: [{ words: words.map(w => ({ text: w.map(s => s[0]
  const cross=T.preferFrameGrid(complete,spatial);
  eq(cross.draft.flags[9],'low','disagreement cannot become green');
 }
+// A real failure reproduced as de-identified recognition text, not a photo.
+{
+  const row='X X 065 X 1 045 X 2 - X 6 2';
+  const totals='30 56 74 82 94 96 103 115 117 133';
+  const r=T.read([{text:row,confs:[100,null,100,null,75,99,87,null,95,null,100,null,85,100,94,null,96,null,100,null,60,null,97,null,99,null,100]},{text:totals}]);
+  eq(T.check(r.draft).total,103,'103-point erroneous draft reproduced');
+  eq(r.detail.scoreConflict,true,'detected final total contradiction flagged');
+  eq(r.draft.flags.includes('good'),false,'contradictory draft cannot show green frames');
+  eq([r.confirmed,r.mostly],[false,false],'score contradiction cannot short circuit OCR fallback');
+  eq(r.totals[9],133,'detected score retained for review');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

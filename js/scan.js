@@ -284,8 +284,18 @@
       if (fit && fit.unique && fit.cost <= FIT_MAX && draft.balls.some(b => b.some(v => v !== '' && v != null))) { draft = fit.draft; fitted = true; }
     }
     const changed = fitted ? draft.balls.map((b, i) => (JSON.stringify(b) === JSON.stringify(ballsRead[i]) ? -1 : i)).filter(i => i >= 0) : [];
-    return { draft, totals: p.totals, fitted, confirmed, mostly, agree, competingRows: p.competingRows, marks: p.syms.length,
-      detail: { kinds: p.kinds, chosen: p.chosen, marksRead, changed, cost: fit ? fit.cost : null, unique: fit ? fit.unique : null, fitRejected: !!fit && !fitted } };
+    return scoreConflict({ draft, totals: p.totals, fitted, confirmed, mostly, agree, competingRows: p.competingRows, marks: p.syms.length,
+      detail: { kinds: p.kinds, chosen: p.chosen, marksRead, changed, cost: fit ? fit.cost : null, unique: fit ? fit.unique : null, fitRejected: !!fit && !fitted } });
+  }
+  // A complete legal game that contradicts the last of ten detected totals
+  // is still a draft, but no frame should appear verified by that reading.
+  function scoreConflict(result) {
+    const c = check(result.draft), t = result.totals;
+    const conflict = !!(c.ok && c.complete && t.length === 10 && c.total !== t[9]);
+    if (!conflict) return result;
+    return {...result, confirmed:false, mostly:false,
+      draft:{...result.draft, flags:result.draft.flags.map(f=>worse(f,'low'))},
+      detail:{...result.detail, scoreConflict:true}};
   }
   const parseText = text => parseLines(String(text || '').split(/\r?\n/));
 
@@ -428,8 +438,8 @@
     const sc=check(seq.draft),take=! (sc.ok&&sc.complete)||(spatial.complete&&spatial.confirmed&&!seq.confirmed);
     const src=take?spatial.draft:seq.draft, other=take?seq.draft:spatial.draft;
     const d={...src,flags:src.flags.map((f,i)=>same(i)?worse(f,other.flags[i]):worse(f,'low'))};
-    if(!take)return {...seq,draft:d,detail:{...seq.detail,frameAware:'cross-check'}};
-    return {...seq,draft:d,totals:spatial.totals.length===10?spatial.totals:seq.totals,confirmed:spatial.confirmed,mostly:false,agree:spatial.confirmed?10:null,fitted:false,detail:{...seq.detail,fitRejected:false,frameAware:'positioned',positionedFrames:spatial.completeFrames}};
+    if(!take)return scoreConflict({...seq,draft:d,detail:{...seq.detail,frameAware:'cross-check'}});
+    return scoreConflict({...seq,draft:d,totals:spatial.totals.length===10?spatial.totals:seq.totals,confirmed:spatial.confirmed,mostly:false,agree:spatial.confirmed?10:null,fitted:false,detail:{...seq.detail,fitRejected:false,scoreConflict:false,frameAware:'positioned',positionedFrames:spatial.completeFrames}});
   }
 
   /* ---------- draft -> checked game ---------- */

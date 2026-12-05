@@ -683,6 +683,7 @@ async function autoScan() {
       : 'Read ' + r.marks + ' marks. The running totals weren\u2019t readable, so check every frame.' + wide + online;
     if (r.detail.frameAware === 'positioned') photo.note = 'Read marks in their original frame cells. Check every frame; missing marks are left for you to fill.';
     if (r.detail.fitRejected) photo.note = 'Running totals do not establish a reliable roll sequence. Check the recognized marks or use Type the totals.';
+    if (r.detail.scoreConflict) photo.note = 'The calculated game disagrees with the detected final score. Review every frame and confirm the difference before saving.';
     if (fallbackError) photo.note += ' Secondary reader unavailable; retained the available reading.';
   } catch (e) {
     photo.note = 'Couldn’t read it — type the frames or the totals in instead.';
