@@ -11,7 +11,9 @@ const Store = window.BBStore, S = window.BBScore, I = window.BBInsights, A = win
 const { esc, fmtDate, icon, toast, openSheet, closeSheet, plural, todayISO, avgFloor, EMBED } = BB;
 
 const W = 1080, H = 1350;                                   // 4:5, the portrait size social feeds show in full
-const C = { bg: '#0E0E0E', card2: '#232323', line: '#3a3226', cream: '#F8EED7', text: '#FFF7E6', muted: '#b0a898', gold: '#F6A623', amber: '#F6B042', red: '#E02A24', ink: '#121416', paperInk: '#6b5e40' };
+const INK = { bg: '#0E0E0E', card2: '#232323', line: '#3a3226', cream: '#F8EED7', text: '#FFF7E6', muted: '#b0a898', gold: '#F6A623', amber: '#F6B042', red: '#E02A24', ink: '#121416', paperInk: '#6b5e40' };
+const PAPER = { bg:'#F0EAD6', card2:'#FAF6E9', line:'#C8BFAB', cream:'#1C1B18', text:'#1C1B18', muted:'#625B4E', gold:'#E8A33D', amber:'#E8A33D', red:'#C1443C', ink:'#1C1B18', paperInk:'#625B4E' };
+let C = INK;
 const HEAD = "Poppins, Inter, 'Helvetica Neue', Arial, sans-serif", BODY = "Inter, 'Helvetica Neue', Arial, sans-serif";
 const font = (w, px, fam) => w + ' ' + px + 'px ' + fam;
 const LONG = { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' };
@@ -102,7 +104,7 @@ function achSpec(p, opts) {
 }
 
 const SPECS = { game: gameSpec, night: nightSpec, season: seasonSpec, ach: achSpec };
-const spec = (kind, params, opts) => (SPECS[kind] ? SPECS[kind](params || {}, Object.assign({ name: true, center: true }, opts)) : null);
+const spec = (kind, params, opts) => (SPECS[kind] ? SPECS[kind](params || {}, Object.assign({ name: false, center: false }, opts)) : null);
 
 /* ---------- drawing ---------- */
 function rrPath(ctx, x, y, w, h, r) {
@@ -155,13 +157,14 @@ function background(ctx) {
   rrPath(ctx, 30, 30, W - 60, H - 60, 44); ctx.strokeStyle = 'rgba(246,166,35,.4)'; ctx.lineWidth = 3; ctx.stroke();
 }
 function footer(ctx, logo) {
+  txt(ctx, 'bowlboard.app', W / 2, H - 46, { size: 25, color: C.muted, align: 'center' });
   if (logo) { const w = 400, h = Math.round(logo.naturalHeight * w / logo.naturalWidth); ctx.drawImage(logo, (W - w) / 2, H - 62 - h, w, h); }
   else txt(ctx, 'BowlBoard', W / 2, H - 100, { size: 64, weight: 700, family: HEAD, color: C.cream, align: 'center' });
 }
 function header(ctx, s) {
-  txt(ctx, s.kicker, 84, 118, { size: 34, weight: 700, family: HEAD, color: C.gold, spacing: 5, maxW: 640 });
+  txt(ctx, s.kicker, 84, 118, { size: 34, weight: 700, family: HEAD, color: C === PAPER ? '#80520C' : C.gold, spacing: 5, maxW: 640 });
   if (s.name) txt(ctx, s.name.toUpperCase(), W - 84, 118, { size: 34, weight: 700, family: HEAD, color: C.cream, spacing: 3, align: 'right', maxW: 300 });
-  if (s.date) txt(ctx, s.date, 84, 168, { size: 34, weight: 500, color: 'rgba(255,247,230,.86)', maxW: W - 168 });
+  if (s.date) txt(ctx, s.date, 84, 168, { size: 34, weight: 500, color: C.muted, maxW: W - 168 });
 }
 function bigNumber(ctx, value, size, baseline, glow) {
   txt(ctx, String(value), W / 2, baseline, { size, weight: 700, family: HEAD, color: C.cream, align: 'center', maxW: W - 200, shadow: glow ? { c: 'rgba(246,166,35,.55)', b: 60, y: 0 } : { c: 'rgba(0,0,0,.5)', b: 24, y: 10 } });
@@ -174,7 +177,7 @@ function pill(ctx, label, y) {
   txt(ctx, label, W / 2, y + 40, { size: 30, weight: 700, family: HEAD, color: C.ink, align: 'center', spacing: 4 });
 }
 function lines(ctx, list, y) {
-  list.slice(0, 2).forEach((l, i) => txt(ctx, l, W / 2, y + i * 46, { size: i ? 32 : 36, weight: i ? 500 : 600, color: i ? C.muted : 'rgba(255,247,230,.92)', align: 'center', maxW: W - 200 }));
+  list.slice(0, 2).forEach((l, i) => txt(ctx, l, W / 2, y + i * 46, { size: i ? 32 : 36, weight: i ? 500 : 600, color: i ? C.muted : C.text, align: 'center', maxW: W - 200 }));
   return y + Math.min(list.length, 2) * 46;
 }
 function tiles(ctx, items, y, o) {
@@ -196,7 +199,7 @@ function tiles(ctx, items, y, o) {
 // The scorecard: ten frames, the balls thrown, splits ringed in red, and the running score.
 function scorecard(ctx, sc, y) {
   const x = 80, w = W - 160, pad = 18, f = (w - pad * 2) / 10.5, nh = 30, mh = 48, th = 64, h = pad * 2 + nh + mh + th;
-  rrPath(ctx, x, y, w, h, 26); ctx.fillStyle = C.cream; ctx.fill();
+  rrPath(ctx, x, y, w, h, 26); ctx.fillStyle = '#FAF6E9'; ctx.fill();
   const gx = x + pad, gy = y + pad;
   ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
   for (let i = 0; i < 10; i++) {
@@ -243,14 +246,14 @@ function coin(ctx, c, cx, cy, r) {
 
 function trendChart(ctx, t, y, h) {
   const x = 80, w = W - 160;
-  rrPath(ctx, x, y, w, h, 26); ctx.fillStyle = 'rgba(35,35,35,.85)'; ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke();
+  rrPath(ctx, x, y, w, h, 26); ctx.fillStyle = C.card2; ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke();
   txt(ctx, 'LAST ' + t.length + (t.length === 1 ? ' GAME' : ' GAMES'), x + 32, y + 50, { size: 22, weight: 700, color: C.muted, spacing: 3 });
   if (t.length < 2) return y + h;
   const px = x + 40, pw = w - 80, py = y + 84, ph = h - 84 - 36;
   const lo = Math.max(0, Math.min.apply(null, t) - 12), hi = Math.min(300, Math.max.apply(null, t) + 12);
   const X = i => px + pw * i / (t.length - 1), Y = v => py + ph * (1 - (v - lo) / Math.max(1, hi - lo));
   const avg = t.reduce((a, b) => a + b, 0) / t.length;
-  ctx.save(); ctx.setLineDash([10, 10]); ctx.strokeStyle = 'rgba(255,247,230,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, Y(avg)); ctx.lineTo(px + pw, Y(avg)); ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.setLineDash([10, 10]); ctx.strokeStyle = C.muted; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, Y(avg)); ctx.lineTo(px + pw, Y(avg)); ctx.stroke(); ctx.restore();
   ctx.beginPath(); t.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));
   ctx.strokeStyle = C.gold; ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
   ctx.beginPath(); ctx.arc(X(t.length - 1), Y(t[t.length - 1]), 11, 0, Math.PI * 2); ctx.fillStyle = C.cream; ctx.fill(); ctx.strokeStyle = C.gold; ctx.lineWidth = 5; ctx.stroke();
@@ -271,7 +274,7 @@ const DRAW = {
     y += digits + 34;
     if (s.tag) { pill(ctx, s.tag, y); y += 94; }
     if (s.card) y = scorecard(ctx, s.card, y) + 34;
-    if (s.tiles) { y = tiles(ctx, s.tiles, y, { h: th, vs: s.card ? 58 : 68, max: 200 }); txt(ctx, s.note, W / 2, y + 48, { size: 32, weight: 600, color: 'rgba(255,247,230,.92)', align: 'center' }); y += 82; }
+    if (s.tiles) { y = tiles(ctx, s.tiles, y, { h: th, vs: s.card ? 58 : 68, max: 200 }); txt(ctx, s.note, W / 2, y + 48, { size: 32, weight: 600, color: C.text, align: 'center' }); y += 82; }
     if (nLines) lines(ctx, s.lines, y + 44);
   },
   night(ctx, s) {
@@ -289,7 +292,7 @@ const DRAW = {
     const size = 380, digits = capH(size);
     let y = startY(digits + 100 + 124 + 26 + 250);
     bigNumber(ctx, s.score, size, y + digits, true);
-    txt(ctx, s.scoreLabel, W / 2, y + digits + 62, { size: 32, weight: 700, family: HEAD, color: C.gold, align: 'center', spacing: 8 });
+    txt(ctx, s.scoreLabel, W / 2, y + digits + 62, { size: 32, weight: 700, family: HEAD, color: C === PAPER ? '#80520C' : C.gold, align: 'center', spacing: 8 });
     y += digits + 100;
     y = tiles(ctx, s.stats, y, { h: 124, vs: 58, max: 300 }) + 26;
     trendChart(ctx, s.trend, y, 250);
@@ -301,34 +304,45 @@ const DRAW = {
     coin(ctx, s.coin, W / 2, y + r, r);
     y += r * 2 + 70 + capH(92);
     txt(ctx, s.heading, W / 2, y, { size: 92, weight: 700, family: HEAD, color: C.cream, align: 'center', maxW: W - 200 });
-    descLines.forEach((l, i) => txt(ctx, l, W / 2, y + 62 + i * 54, { size: 40, weight: 500, color: 'rgba(255,247,230,.9)', align: 'center' }));
+    descLines.forEach((l, i) => txt(ctx, l, W / 2, y + 62 + i * 54, { size: 40, weight: 500, color: C.text, align: 'center' }));
   },
 };
 
 let fontsP = null;
 const fontsReady = () => fontsP || (fontsP = Promise.all(['700 64px Poppins', '500 32px Poppins', '400 32px Inter', '600 32px Inter', '700 32px Inter'].map(f => (document.fonts ? document.fonts.load(f).catch(() => null) : null))));
-async function logoImage() {
+async function logoImage(theme) {
+  if (theme === 'paper') {
+    try {
+      const response = await fetch('brand-lockup.svg');
+      if (!response.ok) return null;
+      const svg = (await response.text()).replace(/fill="#F0EAD6"/gi, 'fill="#1C1B18"');
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      await img.decode();
+      return img.naturalWidth ? img : null;
+    } catch (e) { return null; }
+  }
   const el = document.getElementById('scLogo');
   if (!el) return null;
   try { if (el.decode) await el.decode(); } catch (e) { /* not decodable: draw the plain name */ }
   return el.naturalWidth ? el : null;
 }
 
-async function render(s) {
+async function render(s, theme = 'ink') {
   await fontsReady();
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
-  background(ctx);
-  DRAW[s.kind](ctx, s);
-  footer(ctx, await logoImage());
+  const logo = await logoImage(theme);
+  C = theme === 'paper' ? PAPER : INK;
+  try { background(ctx); DRAW[s.kind](ctx, s); footer(ctx, logo); } finally { C = INK; }
   return cv;
 }
 const toBlob = cv => new Promise((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('The picture couldn’t be saved from the canvas'))), 'image/png'));
 
 /* ---------- the sheet ---------- */
 function shareCard(kind, params) {
-  const opts = { name: true, center: true };
+  const opts = { name: false, center: false, theme: 'paper' };
   const first = spec(kind, params, opts);
   if (!first) { toast('Nothing to share yet'); return; }
   const who = BB.firstName();
@@ -337,10 +351,11 @@ function shareCard(kind, params) {
   let url = null, blob = null, token = 0;
 
   openSheet('<h3>' + esc(first.title) + '</h3>' +
+    '<div class="field-label">Card appearance</div><div class="chips share-opts" role="group" aria-label="Card appearance"><button type="button" class="chip sel" id="scPaper" aria-pressed="true">Paper</button><button type="button" class="chip" id="scInk" aria-pressed="false">Ink</button></div>' +
     '<div class="share-preview" id="scBox" aria-live="polite"><div class="small muted">Making your picture…</div></div>' +
     ((who || hasPlace) ? '<div class="field-label">Show on the picture</div><div class="chips share-opts" role="group" aria-label="What to show">' +
-      (who ? '<button type="button" class="chip sel" id="scName" aria-pressed="true">Name</button>' : '') +
-      (hasPlace ? '<button type="button" class="chip sel" id="scCenter" aria-pressed="true">Center</button>' : '') + '</div>' : '') +
+      (who ? '<button type="button" class="chip" id="scName" aria-pressed="false">Name</button>' : '') +
+      (hasPlace ? '<button type="button" class="chip" id="scCenter" aria-pressed="false">Center</button>' : '') + '</div>' : '') +
     (canFiles ? '<button class="btn" id="scShare" disabled>' + icon('share') + 'Share…</button>' : '') +
     (EMBED ? '<p class="small muted mt8">Saving files isn’t available in this preview. Press and hold the picture to save or copy it.</p>' :
       '<button class="btn' + (canFiles ? ' secondary mt8' : '') + '" id="scSave" disabled>' + icon('download') + 'Save picture</button>'), sh => {
@@ -353,7 +368,7 @@ function shareCard(kind, params) {
       enable(false);
       try {
         const s = spec(kind, params, opts);
-        const b = await toBlob(await render(s));
+        const b = await toBlob(await render(s, opts.theme));
         if (my !== token) return;
         if (url) URL.revokeObjectURL(url);
         blob = b; url = URL.createObjectURL(b);
@@ -364,6 +379,7 @@ function shareCard(kind, params) {
         box.innerHTML = '<div class="warn small">Couldn’t make the picture on this device.</div>';
       }
     }
+    ['paper', 'ink'].forEach(theme => { const b = sh.querySelector(theme === 'paper' ? '#scPaper' : '#scInk'); b.addEventListener('click', () => { opts.theme = theme; ['paper','ink'].forEach(t => { const el = sh.querySelector(t === 'paper' ? '#scPaper' : '#scInk'); el.classList.toggle('sel', t === theme); el.setAttribute('aria-pressed', String(t === theme)); }); draw(); }); });
     [['#scName', 'name'], ['#scCenter', 'center']].forEach(([sel, key]) => {
       const b = sh.querySelector(sel);
       if (b) b.addEventListener('click', () => { opts[key] = !opts[key]; b.classList.toggle('sel', opts[key]); b.setAttribute('aria-pressed', String(opts[key])); draw(); });
