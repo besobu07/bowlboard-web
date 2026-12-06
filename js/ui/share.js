@@ -310,7 +310,18 @@ const DRAW = {
 
 let fontsP = null;
 const fontsReady = () => fontsP || (fontsP = Promise.all(['700 64px Poppins', '500 32px Poppins', '400 32px Inter', '600 32px Inter', '700 32px Inter'].map(f => (document.fonts ? document.fonts.load(f).catch(() => null) : null))));
-async function logoImage() {
+async function logoImage(theme) {
+  if (theme === 'paper') {
+    try {
+      const response = await fetch('brand-lockup.svg');
+      if (!response.ok) return null;
+      const svg = (await response.text()).replace(/fill="#F0EAD6"/gi, 'fill="#1C1B18"');
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      await img.decode();
+      return img.naturalWidth ? img : null;
+    } catch (e) { return null; }
+  }
   const el = document.getElementById('scLogo');
   if (!el) return null;
   try { if (el.decode) await el.decode(); } catch (e) { /* not decodable: draw the plain name */ }
@@ -322,9 +333,9 @@ async function render(s, theme = 'ink') {
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
-  const logo = await logoImage();
+  const logo = await logoImage(theme);
   C = theme === 'paper' ? PAPER : INK;
-  try { background(ctx); DRAW[s.kind](ctx, s); footer(ctx, theme === 'paper' ? null : logo); } finally { C = INK; }
+  try { background(ctx); DRAW[s.kind](ctx, s); footer(ctx, logo); } finally { C = INK; }
   return cv;
 }
 const toBlob = cv => new Promise((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('The picture couldn’t be saved from the canvas'))), 'image/png'));
