@@ -1115,4 +1115,6 @@ html[data-appearance="paper"] .home-brand-wordmark { background:transparent; pad
 html[data-appearance="paper"] .card.your-game .yg-text { opacity:1; }
 
 /* Paper warning contrast: preserve amber treatment with readable text. */
-html[data-appearance="paper"] .import-check.warn { color:#75490C; background:rgba(232,163,61,.10); border-color:#D5B16B; }
+html[data-appearance="paper"] .notice, html[data-appearance="paper"] .import-check.warn { color:#75490C; background:rgba(232,163,61,.10); border-color:#D5B16B; }
+
+html[data-appearance="paper"] .dup-note label.check { color:#75490C; }
