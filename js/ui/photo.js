@@ -372,19 +372,18 @@ RENDER.photo = function () {
     const v = viewOf(), step1 = photo.cropping && !photo.zoom && !photo.directRow, bx = photo.crop && !step1 ? inView(photo.crop, v.r) : null;
     h += '<div class="crop-wrap' + (photo.cropping ? ' cropping' : '') + '" id="cropWrap"><img class="photo-preview" src="' + Store.safeImage(v.img) + '" alt="lane screen photo">' +
       (bx ? '<div class="crop-box" style="left:' + bx.x * 100 + '%;top:' + bx.y * 100 + '%;width:' + bx.w * 100 + '%;height:' + bx.h * 100 + '%"></div>' : '') + '</div>';
-    h += '<div class="small muted" id="cropHint">' + (step1 ? '<b>Step 1 of 2.</b> Drag a box around the electronic scoreboard to zoom in.' : photo.cropping ? '<b>Select your row.</b> Drag a narrow box around your 10 frames and final total' + (photo.crop ? ', then tap Done.' : '.')
+    h += '<div class="small muted" id="cropHint">' + (step1 ? '<b>Step 1 of 2.</b> Drag a box around the electronic scoreboard to zoom in.' : photo.cropping ? '<b>Select your row.</b> Drag a narrow box around your 10 frames and final total' + (photo.crop ? ', then tap Read the screen.' : '.')
       : photo.crop ? 'Only the selected player row will be read.' : 'Multiple players? Box in only your own row before scanning.') + '</div>';
     if (!EMBED) h += '<button class="btn mt8" id="scanBtn"' + (photo.scanning || (photo.cropping && !photo.crop) ? ' disabled' : '') + '>' + icon('sparkle') + (photo.scanning ? 'Reading…' : photo.scanned ? 'Read it again' : 'Read the screen') + '</button>';
     h += '<div class="row wrap mt8 photo-tools">' +
       (step1 ? '<button class="btn secondary small-btn" id="cropSkip">My row fills the photo</button>'
-        : '<button class="btn secondary small-btn" id="cropBtn" aria-pressed="' + photo.cropping + '">' + icon('crop') + (photo.cropping ? 'Done' : photo.crop ? 'Re-box' : 'Box my row') + '</button>') +
+        : photo.cropping && !EMBED ? '' : '<button class="btn secondary small-btn" id="cropBtn" aria-pressed="' + photo.cropping + '">' + icon('crop') + (photo.cropping ? 'Done' : photo.crop ? 'Adjust crop' : 'Box my row') + '</button>') +
       (!photo.crop && !photo.rowConfirmed && !step1 ? '<button class="btn secondary small-btn" id="confirmWhole">My row fills the photo</button>' : '') +
-       (!photo.scanning && !photo.zoom && photo.directRow ? '<button class="btn secondary small-btn" id="zoomFirst">Zoom into scoreboard first</button>' : '') +
+       (!photo.scanning && !photo.zoom && photo.directRow ? '<button class="btn secondary small-btn" id="zoomFirst">Zoom in</button>' : '') +
       (photo.cropping && photo.zoom ? '<button class="btn secondary small-btn" id="zoomOut">Zoom out</button><button class="btn secondary small-btn" id="cropAll">Use this whole view</button>' : '') +
       ((photo.crop || photo.zoom) && !photo.cropping ? '<button class="btn secondary small-btn" id="cropClear">Whole photo</button>' : '') +
-      (photo.draft ? '' : '<button class="btn secondary small-btn" id="manualBtn">Type it in</button>') +
-      '<button class="btn secondary small-btn" id="totalsBtn">Type the totals</button>' +
-      '<button class="btn secondary small-btn" id="clearPhotoBtn">Retake</button></div>';
+      '<button class="btn secondary small-btn" id="clearPhotoBtn">Retake</button></div>' +
+      '<details class="photo-manual mt8"><summary>Enter scores manually</summary><div class="row wrap mt8 photo-tools">' + (photo.draft ? '' : '<button class="btn secondary small-btn" id="manualBtn">Type it in</button>') + '<button class="btn secondary small-btn" id="totalsBtn">Type the totals</button></div></details>';
     if (photo.proc) h += '<details class="proc"><summary>What the scanner read</summary><img src="' + Store.safeImage(photo.proc) + '" alt="cleaned-up crop used for reading"><p class="small muted">If this looks like mush, retake the photo rather than fixing every frame.</p></details>';
     if (photo.scan) h += '<div class="scan-tools"><button class="link-btn" id="sendScanBtn">' + icon('mail') + 'Report a scan problem</button><button class="link-btn" id="copyScanBtn">' + icon('copy') + 'Copy scan details</button><span class="small muted">Opens an email to hello@bowlboard.app with what the scanner read: words and numbers only, no photo.</span></div>';
   }
@@ -421,7 +420,7 @@ RENDER.photo = function () {
   };
   on('photoFile', 'change', gotFile);
   on('photoPick', 'change', gotFile);
-  on('scanBtn', 'click', autoScan);
+  on('scanBtn', 'click', () => { if (photo.cropping && !photo.crop) return; photo.cropping = false; autoScan(); });
   on('cropBtn', 'click', () => {
     if (photo.cropping && photo.zoom && !photo.crop) photo.crop = Object.assign({}, photo.zoom);   // zoomed in but no row boxed: read what is zoomed in on
     photo.cropping = !photo.cropping; RENDER.photo();
