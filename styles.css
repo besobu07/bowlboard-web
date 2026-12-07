@@ -1102,7 +1102,11 @@ html[data-appearance="paper"] #screen-entry #scoreWrap .scorecard .balls span { 
 html[data-appearance="paper"] #screen-entry #scoreWrap .scorecard .frame.cur { background:#F8E6BD; border-color:#B67820; }
 html[data-appearance="paper"] :is(#screen-entry #scoreWrap .scorecard .frame.cur .fnum,#screen-entry .roll-keypad button.roll-clear,#screen-entry .roll-switch button[aria-pressed=true],.quick-filters button[aria-pressed=true]) { background:#E8A33D; color:#1C1B18; }
 html[data-appearance="paper"] :is(#screen-entry .score-line .now b,.history-summary b,.history-game-row strong,#screen-history .series-card .score,.stats-records .stat-card b,.stat-card b) { color:#80500E; background:none; -webkit-text-fill-color:currentColor; }
-html[data-appearance="paper"] #screen-photo { color-scheme:dark; color:#F0EAD6; background:#1C1B18; --bg:#1C1B18; --bg2:#24221e; --warn:#E8A33D; --good:#8be3ae; padding:12px; border-radius:14px; }
+html[data-appearance="paper"] #screen-photo { color-scheme:light; color:#1C1B18; background:transparent; --card:#FAF6E9; --card2:#E8DFC9; --line:#C8BFAB; --text:#1C1B18; --muted:#625C50; --gold:#80500E; --cyan:#80500E; --warn:#80500E; --good:#28643E; }
+html[data-appearance="paper"] #screen-photo .crop-wrap { background:#1C1B18; }
+html[data-appearance="paper"] input[type=date]::-webkit-calendar-picker-indicator { filter:none; }
+.hdr-back { background:transparent; border:0; color:var(--text); font-size:26px; min-width:44px; min-height:44px; cursor:pointer; padding:0; }
+.hdr-back[hidden] { display:none; }
 .appearance-setting { display:flex; align-items:center; gap:10px; margin:10px 0; }
 .appearance-setting select { flex:1; width:auto; margin:0; }
 
