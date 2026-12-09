@@ -246,9 +246,21 @@ const RENDER = {};
 const ACT = {}; // ACT[screen][action](el, event)
 const TAB_OF = { new: 'home', entry: 'home', photo: 'home', saved: 'home', session: 'history', game: 'history', ball: 'stats', achievements: 'stats', matchup: 'league', centers: 'more', balls: 'more', backup: 'more' };
 const nav = { current: 'home', params: {} };
+const trail = [];
+let goingBack = false;
+const headerBack = document.createElement('button');
+headerBack.type = 'button'; headerBack.className = 'hdr-back'; headerBack.setAttribute('aria-label','Go back'); headerBack.textContent = '←'; headerBack.hidden = true;
+document.querySelector('.app-header').prepend(headerBack);
+headerBack.addEventListener('click', async () => {
+  if (!trail.length) return;
+  if (['entry','photo'].includes(nav.current) && !(await ask('Leave this game entry? Unsaved changes may be lost.', 'Go back', true))) return;
+  const prev = trail.pop(); goingBack = true; try { show(prev.name, prev.params); } finally { goingBack = false; }
+});
 const leaveHooks = []; // fn(from, to) — e.g. offer a backup after league night
 function show(name, params) {
   const from = nav.current;
+  if (!goingBack && from !== name) { if (!TAB_OF[name] && ['home','history','stats','league','more'].includes(name)) trail.length = 0; else { trail.push({name:from,params:nav.params}); if (trail.length > 40) trail.shift(); } }
+  headerBack.hidden = !trail.length;
   Store().flush();
   nav.current = name;
   nav.params = params || {};
