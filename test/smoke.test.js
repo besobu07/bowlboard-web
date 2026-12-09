@@ -73,6 +73,7 @@ const check = (c, name, extra) => { if (c) pass++; else { fail++; console.log('F
   await page.click('#shareGameBtn');
   check(await page.evaluate(() => __shareCalls.at(-1).kind === 'game'), 'saved game offers individual sharing');
   await page.click('#nextGameBtn');
+  await page.click('#ngStart');
   await page.waitForSelector('.roll-keypad');
   for (let i = 0; i < 12; i++) await page.click('.roll-clear');
   await page.click('[data-act="save"]');
