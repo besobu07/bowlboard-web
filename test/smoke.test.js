@@ -69,6 +69,16 @@ const check = (c, name, extra) => { if (c) pass++; else { fail++; console.log('F
   await page.click('[data-act="save"]');
   await page.waitForTimeout(300);
   check(errors.length === 0, 'scoring and saving run without errors', errors);
+  await page.evaluate(() => { window.__shareCalls = []; BB.shareCard = (kind, params) => window.__shareCalls.push({kind, params}); });
+  await page.click('#shareGameBtn');
+  check(await page.evaluate(() => __shareCalls.at(-1).kind === 'game'), 'saved game offers individual sharing');
+  await page.click('#nextGameBtn');
+  await page.waitForSelector('.roll-keypad');
+  for (let i = 0; i < 12; i++) await page.click('.roll-clear');
+  await page.click('[data-act="save"]');
+  await page.click('#shareGameBtn');
+  await page.click('#shareSeriesBtn');
+  check(await page.evaluate(() => __shareCalls.at(-2).kind === 'game' && __shareCalls.at(-1).kind === 'night' && __shareCalls.at(-2).params.id === __shareCalls.at(-1).params.gameId), 'multi-game saved screen offers both share types');
   await page.click('[data-nav="history"]'); await page.waitForTimeout(200);
   check(/300/.test(await text('#screen, main, .app')), 'the saved 300 shows in Games');
 
