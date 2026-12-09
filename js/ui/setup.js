@@ -237,10 +237,12 @@ RENDER.saved = function (p) {
       ((linked < Math.min(sr.length, l.gamesPerNight)) ? '<button class="btn secondary mt8" id="sendLeague">' + icon('link') + 'Send series to league sheet</button>' : '') + '</div>';
   }
   h += '<button class="btn" id="nextGameBtn">Bowl game ' + (sr.length + 1) + ' →</button>';
-  if (g.total != null) h += '<button class="btn secondary mt8" id="shareGameBtn">' + icon('share') + (sr.length > 1 ? 'Share tonight’s series' : 'Share this game') + '</button>';
+  if (g.total != null) h += '<button class="btn secondary mt8" id="shareGameBtn">' + icon('share') + 'Share this game' + '</button>';
+  if (sr.length > 1 && scoredGames(sr).length > 1) h += '<button class="btn secondary mt8" id="shareSeriesBtn">' + icon('share') + 'Share series</button>';
   h += '<div class="row mt8"><button class="btn secondary grow" id="viewGameBtn">View game</button><button class="btn secondary grow" id="doneBtn">Done for today</button></div>';
   screenRoot().innerHTML = h;
-  on('shareGameBtn', 'click', () => (sr.length > 1 ? BB.shareCard('night', { seriesId: g.seriesId, gameId: g.id }) : BB.shareCard('game', { id: g.id })));
+  on('shareGameBtn', 'click', () => BB.shareCard('game', { id: g.id }));
+  on('shareSeriesBtn', 'click', () => BB.shareCard('night', { seriesId: g.seriesId, gameId: g.id }));
   on('sendLeague', 'click', () => sendSeriesSheet(g.seriesId, g.leagueId));
   on('nextGameBtn', 'click', () => continueSeries(g));
   on('viewGameBtn', 'click', () => show('game', { id: g.id }));

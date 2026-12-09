@@ -127,8 +127,10 @@ RENDER.session = function (p) {
     '<div class="stat-card"><b>' + ps.cleanGames + '</b><span>Clean games</span></div></div></div>';
   const ins = I.insights(scored, { today: todayISO(), max: 2 });
   if (ins.length) h += '<div class="card insights"><h3>' + icon('sparkle') + ' What stands out</h3><ul>' + ins.map(x => '<li class="' + x.tone + '">' + esc(x.text) + '</li>').join('') + '</ul></div>';
+  if (scored.length) h += '<div class="card"><h3>Share individual games</h3>' + scored.map(g => '<button class="btn secondary mt8" data-share-game="' + esc(g.id) + '">' + icon('share') + 'Share game ' + (g.gameNo || 1) + ' · ' + g.total + '</button>').join('') + '</div>';
   h += '<div class="session-actions"><button class="btn secondary" id="sessionShare">' + icon('share') + ' Share session</button><button class="btn secondary" id="sessionContinue">' + icon('pin') + ' Bowl another</button></div>';
   root.innerHTML = h;
+  root.querySelectorAll('[data-share-game]').forEach(btn => btn.addEventListener('click', () => BB.shareCard('game', {id:btn.dataset.shareGame})));
   on('sessionShare','click',() => BB.shareCard('night',{seriesId:g0.seriesId}));
   on('sessionContinue','click',() => BB.continueSeries(sr[sr.length-1]));
 };
